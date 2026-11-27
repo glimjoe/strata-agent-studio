@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light"><title>Strata 层迹 · 版本调查台</title>
+<link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script>
+</head>
+<body>
+<header class="mast"><div class="shell topline">
+  <a class="brand" href="/" aria-label="Strata 首页"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>Strata<span class="brand-cn">层迹</span></a>
+  <div class="tools"><span class="local"><b></b>本地工作台</span><button id="history" class="quiet">调查记录</button></div>
+</div></header>
+<main class="shell">
+  <div class="heading"><div><div class="crumb">工作区 <span>/</span> <strong id="repoName">…</strong></div><h1>版本调查台</h1></div><button class="primary" id="newRun"><span aria-hidden="true">＋</span> 新建调查</button></div>
+  <div id="error" class="error" role="alert" hidden></div>
+  <section id="empty" class="empty" hidden><h2>追踪第一处变化</h2><p>输入仓库中的 JSON 字段或一段文本，查看它在提交历史中的变化。</p><button class="primary" id="emptyStart">开始调查</button></section>
+  <article id="session" hidden>
+    <div class="question"><div class="kicker"><span class="square"></span>调查问题</div><h2 id="question"></h2><div class="subrow"><code id="target"></code><span id="pin"></span></div></div>
+    <section id="controls" aria-label="调查操作" hidden></section>
+    <div class="columns"><div class="leftcol">
+      <section class="chart-card"><div class="chart-head"><div class="chart-title"><span class="kicker">版本轨迹</span><h2 id="trajectory">等待观察</h2></div><span id="status" class="status"></span></div>
+        <div class="chart-wrap"><canvas id="chart" role="img" aria-label="提交快照变化轨迹"></canvas></div>
+        <div class="chart-foot"><span id="coverage"></span><span id="traceHint">点击数据点查看证据 ↗</span></div></section>
+      <section class="card changes"><div class="section-head"><h3>变化记录</h3><span id="changeCount" class="counter"></span></div><p id="summary" aria-live="polite"></p><div id="changes"></div></section>
+    </div><aside class="rightcol">
+      <section class="card evidence"><div class="section-head"><h3>证据快照</h3><span class="chip" id="evidenceId">—</span></div><div id="evidence"></div></section>
+      <section class="card audit"><div class="section-head"><h3>决策记录</h3><span id="eventCount" class="counter"></span></div><ol id="events"></ol></section>
+    </aside></div>
+    <section class="card snapshots"><div class="section-head"><h3>提交索引</h3><a id="export" class="export" download>导出调查报告 ↓</a></div><div id="snapshots"></div></section>
+  </article>
+  <footer><span>Strata · Git 版本考古</span><span id="footMode"></span></footer>
+</main>
+<dialog id="compose"><form id="form">
+  <div class="dialog-head"><h2>新建调查</h2><button type="button" class="close" aria-label="关闭">×</button></div>
+  <label for="prompt">你想调查什么？</label><textarea id="prompt" rows="3" maxlength="1200" required placeholder="例：配置字段的值在哪次提交发生变化？"></textarea>
+  <div id="samples"></div><details><summary>指定观察目标与历史窗口</summary><label for="spec">目标（可选）</label><input id="spec" placeholder="config/cache.json#/cache/cold_ttl_seconds"><p class="hint">JSON 标量用 路径#/指针，逐行文本用 路径::文本。</p><label for="window">最近的第一父链提交数</label><input type="number" id="window" min="1" max="128" value="64" required></details>
+  <div class="dialog-actions"><button class="quiet close" type="button">取消</button><button class="primary" type="submit">开始调查 →</button></div>
+</form></dialog>
+<dialog id="archive"><div class="dialog-head"><h2>最近调查</h2><button class="close" aria-label="关闭">×</button></div><div id="archiveList"></div></dialog>
+<noscript>此工作台需要启用 JavaScript。也可使用 python3 strata.py ask 运行命令行调查。</noscript>
+</body></html>

@@ -1,0 +1,13 @@
+.strata/
+__pycache__/
+*.py[cod]
+.DS_Store
+key.property
+.env
+.env.*
+!.env.example
+.venv/
+node_modules/
+*.sqlite3*
+*.pem
+*.key

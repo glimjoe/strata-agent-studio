@@ -1,0 +1,134 @@
+// Optional end-to-end test. Node 22+ and Chrome are used only for this check.
+import assert from "node:assert/strict";
+import {spawn} from "node:child_process";
+import {once} from "node:events";
+import {mkdtemp, mkdir, readFile, readdir, rm, writeFile} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {fileURLToPath} from "node:url";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+const tmp = await mkdtemp(join(tmpdir(), "strata-browser-"));
+const chrome = process.env.CHROME_BIN || (process.platform === "darwin" ?
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : "google-chrome");
+const children = [];
+let socket;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function until(f, description, ms=12000) {
+  const deadline = Date.now()+ms;
+  do {
+    const result = await f();
+    if (result) return result;
+    await sleep(60);
+  } while (Date.now()<deadline);
+  throw new Error("Timed out: " + description);
+}
+function start(command, args) {
+  const child = spawn(command,args,{cwd:root,stdio:["ignore","pipe","pipe"]});
+  let output="";
+  const append = data => {output=(output+data.toString()).slice(-32000);};
+  child.stdout.on("data",append); child.stderr.on("data",append);
+  child.on("error", err=>append(err.message));
+  children.push(child);
+  return () => output;
+}
+
+try {
+  const serverLog = start(process.env.PYTHON || "python3",["-B","strata.py","--state",join(tmp,"data"),"demo","--port","0"]);
+  const url = await until(()=>serverLog().match(/http:\/\/127\.0\.0\.1:\d+/)?.[0],"web server");
+  const browserLog = start(chrome,["--headless=new","--remote-debugging-port=0","--remote-debugging-address=127.0.0.1",
+    "--user-data-dir="+join(tmp,"chrome"),"--disable-background-networking","--disable-component-update",
+    "--disable-sync","--disable-default-apps","--no-first-run","about:blank"]);
+  const ws = await until(()=>browserLog().match(/DevTools listening on (ws:\/\/\S+)/)?.[1],"headless browser");
+  const tabs = await (await fetch(new URL("/json/list",ws.replace("ws:","http:")))).json();
+  socket = new WebSocket(tabs.find(t=>t.type==="page").webSocketDebuggerUrl);
+  await once(socket,"open");
+  const pending = new Map(), errors=[];
+  let id = 0;
+  socket.onmessage = e => {
+    const msg = JSON.parse(e.data);
+    if (msg.method==="Runtime.exceptionThrown") errors.push(msg.params.exceptionDetails.text);
+    if (!pending.has(msg.id)) return;
+    const {resolve,reject} = pending.get(msg.id);
+    pending.delete(msg.id);
+    if (msg.error) reject(new Error(msg.error.message)); else resolve(msg.result);
+  };
+  function send(method,params={}) {
+    const seq=++id;
+    return new Promise((resolve,reject)=>{
+      pending.set(seq,{resolve,reject});
+      socket.send(JSON.stringify({id:seq,method,params}));
+    });
+  }
+  async function evaluate(expression) {
+    const result=await send("Runtime.evaluate",{expression,returnByValue:true,awaitPromise:true});
+    if(result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
+    return result.result.value;
+  }
+  const waitPage = (expr) => until(()=>evaluate(expr),expr);
+  const click = s => evaluate("document.querySelector("+JSON.stringify(s)+").click()");
+  await send("Runtime.enable");
+  await send("Page.enable");
+  await send("Emulation.setDeviceMetricsOverride",{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
+  await send("Page.navigate",{url});
+  await waitPage("document.querySelector('#changes')?.children.length === 3");
+  assert.equal(await evaluate("document.querySelector('#trajectory').textContent"),"60 → 5 → 60 → 5");
+  assert.equal(await evaluate("document.querySelector('#snapshots').children.length"),9);
+  if (process.argv[2]) {
+    const frame = await send("Page.captureScreenshot",{format:"png",fromSurface:true});
+    await writeFile(process.argv[2],Buffer.from(frame.data,"base64"));
+  }
+  await click("#changes button:nth-child(2)");
+  assert.equal(await evaluate("document.querySelector('#evidenceId').textContent"),"E6");
+  const downloads=join(tmp,"downloads");
+  await mkdir(downloads);
+  await send("Browser.setDownloadBehavior",{behavior:"allow",downloadPath:downloads});
+  await click("#export");
+  const filename=await until(async()=>(await readdir(downloads)).find(p=>p.endsWith(".md")),"Markdown download");
+  assert.match(await readFile(join(downloads,filename),"utf8"),/\[E5\] → \[E6\]/);
+  console.log("PASS seeded evidence, snapshot selection and exported report");
+
+  await click("#newRun");
+  await click("#samples button:nth-child(2)");
+  await click("#form button[type=submit]");
+  await waitPage("document.querySelector('#status').textContent === '调查中'");
+  await click("#controls button");
+  await waitPage("document.querySelector('#controls').textContent.includes('单步执行')");
+  await sleep(350);
+  const before=await evaluate("document.querySelector('#events').children.length");
+  await click("#controls button");
+  await waitPage("document.querySelector('#events').children.length === "+(before+1));
+  await send("Page.reload");
+  await waitPage("document.querySelector('#controls')?.textContent.includes('单步执行')");
+  assert.equal(await evaluate("document.querySelector('#events').children.length"),before+1);
+  await click("#controls .primary");
+  await waitPage("document.querySelector('#status').textContent === '调查完成'");
+  assert.equal(await evaluate("document.querySelector('#trajectory').textContent"),"900 → 1200");
+  console.log("PASS new investigation, pause, single step, reload and resume");
+
+  await click("#newRun");
+  await evaluate("document.querySelector('#prompt').value='查 enabled'");
+  await click("#form button[type=submit]");
+  await waitPage("!!document.querySelector('#controls select')");
+  assert.equal(await evaluate("document.querySelector('#controls select').length"),2);
+  await click("#controls .primary");
+  await waitPage("document.querySelector('#status').textContent === '调查完成'");
+  await click("#history");
+  await waitPage("document.querySelector('#archive').open");
+  await click("#archiveList button:last-child");
+  await waitPage("document.querySelector('#changes').children.length === 3");
+  await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  await waitPage("document.documentElement.clientWidth===390");
+  assert.equal(await evaluate("document.documentElement.scrollWidth"),390);
+  assert.deepEqual(errors,[]);
+  console.log("PASS ambiguity confirmation, history, mobile width and zero JS exceptions");
+} finally {
+  socket?.close();
+  await Promise.all(children.map(async child=>{
+    if(child.exitCode===null && child.signalCode===null && child.pid) {
+      const exit=once(child,"exit"); child.kill("SIGTERM"); await exit;
+    }
+  }));
+  await rm(tmp,{recursive:true,force:true,maxRetries:3});
+}

@@ -1,0 +1,75 @@
+# 开发架构与修改入口
+
+以研究台的一次提问为例：浏览器提交任务，服务把问题、策略和当时的 Git HEAD 写入 SQLite，工作线程执行模型或本地策略，工具返回可以复核的来源。浏览器用事件流显示进度，最后按原任务 ID 读取报告或继续追问。下面的文件均可从仓库直接打开。
+
+## 从点击按钮到报告
+
+| 顺序 | 实际代码 | 关键行为 |
+| --- | --- | --- |
+| 启动 | [CLI](../strata/cli.py)、[HTTP 服务](../strata/server.py) | 解析全局状态目录和目标仓库；绑定回环地址；校验 Host、Origin、POST 的内容类型与大小；提供静态文件 |
+| 页面 | [工作台 HTML](../strata/studio/web/index.html)、[JS](../strata/studio/web/studio.js)、[CSS](../strata/studio/web/studio.css) | 浏览器按 hash 导航；读取 overview，提交 JSON，订阅事件，渲染报告和来源。独立 Git 调查前端在 [strata/static](../strata/static/) |
+| 分派 | [Studio HTTP](../strata/studio/http.py)、[Service](../strata/studio/service.py) | `POST /studio/api/runs` 调用 `Service.submit`。验证输入、补充固定 HEAD、父任务摘要及图定义，写入 queued 后交给线程池 |
+| 执行 | [Research](../strata/studio/research.py)、[编排器](../strata/studio/workflow.py) | 按模式计划、检索、调用工具、写作、审稿；把角色交接和来源写入事件。同一研究的工具、模型和部分节点可命中持久化检查点 |
+| 模型和工具 | [Responses 适配器](../strata/studio/model.py)、[工具目录](../strata/studio/tools.py)、[检索与上下文](../strata/studio/knowledge.py) | 模型提出函数名及参数，Registry 再校验本轮允许的工具和参数。适配器回传函数结果，处理结构化输出与用量；写作阶段校验引文 ID |
+| 输出 | [数据库](../strata/studio/db.py)、[HTTP 与 SSE](../strata/studio/http.py) | 以任务 ID 读取状态、结果、事件和 Markdown。任务完成后保存情景记忆；同一前端能按原 ID 读取历史 |
+
+```mermaid
+sequenceDiagram
+    participant UI as 工作台
+    participant S as Service
+    participant D as SQLite
+    participant R as Research
+    participant M as 模型
+    participant T as Registry / Git / 知识库
+    UI->>S: POST runs
+    S->>D: 固定 HEAD 并保存 queued
+    S-->>UI: 202 和任务 ID
+    S->>R: work
+    loop 工具决策与观察
+        R->>M: 指令和已选上下文
+        M-->>R: 函数调用
+        R->>T: 校验参数并执行
+        T-->>R: 带 ID 的证据
+        R->>D: 事件和检查点
+        D-->>UI: 经 HTTP SSE 回放
+    end
+    R->>D: 写入报告和终态
+    UI->>S: 按任务 ID 读取产物
+```
+
+流程图展示 OpenAI ReAct。选择本地策略时，研究、工具、来源和事件仍通过相同的应用入口，模型选择由本地逻辑完成。研究框架可调用的角色操作也回到同一套研究实现。
+
+## 能力归属
+
+| 改什么 | 先读哪里 | 耦合与复验点 |
+| --- | --- | --- |
+| Git 证据、回滚检测 | [旧引擎](../strata/engine.py)、[Git 对象读取](../strata/repository.py)、[观察规则](../strata/probes.py)、[报告](../strata/report.py) | `trace_target` 和独立 CLI 都使用这套引擎。核对第一父链、来源 SHA、文件缺失与数据类型；详见 [Git 调查指南](GIT_AGENT.md) |
+| 检索/记忆 | [knowledge.py](../strata/studio/knowledge.py)、[tools.py](../strata/studio/tools.py)、[research.py](../strata/studio/research.py) | Git 资料按提交分区；用户同标题资料重新导入会替换旧切片。BM25 和语料 SVD 结果按倒数排名融合；上下文预算同时留给证据与记忆 |
+| 手写策略、图编排 | [research.py](../strata/studio/research.py)、[workflow.py](../strata/studio/workflow.py) | workflow 校验节点、重复边、环、输入类型和唯一输出，再由研究器沿边传递结果；保存图和运行图都需要复验 |
+| 第三方多智能体框架 | [frameworks.py](../strata/studio/frameworks.py)、[bridge.py](../strata/studio/bridge.py)、[worker.py](../strata/studio/worker.py) | LangGraph、AutoGen 在主解释器。AgentScope、CAMEL 由隔离子进程发出角色操作，主进程持有工具与模型；涉及环境的修改也要检查 [安装器](../scripts/framework_envs.py) |
+| MCP / A2A / ANP / 低代码 | [MCP 服务](../strata/studio/mcp_server.py)、[MCP 客户端](../strata/studio/mcp_client.py)、[协议](../strata/studio/protocols.py)、[集成定义](../strata/studio/integrations.py) | A2A 与 Studio HTTP 共享任务，MCP 为 stdio 子进程。交换参数或返回字段时同时更新客户端、样例与[接口手册](INTERFACES.md) |
+| 旅行、小镇 | [travel.py](../strata/studio/travel.py)、[town.py](../strata/studio/town.py) | 旅行一次会话调用地点、天气、住宿工具；小镇把居民、关系和时钟持久化，居民记忆以独立 scope 召回。离线和实时来源分别验证 |
+| 训练、评测 | [training.py](../strata/studio/training.py)、[evaluation.py](../strata/studio/evaluation.py)、[benchmarks.py](../strata/studio/benchmarks.py) | 核对固定种子、两步动作、同一留出集、检查点预测和注意力数值。BFCL 样本、GAIA 格式评分和双向盲评有各自的输入与结果 |
+| GitHub Pages | [静态入口](index.html)、[回放渲染](replay.js)、[样例](replays.json)、[导出器](../scripts/export_replays.py) | Pages 从静态 JSON 绘制回放，无本机 API。先跑 `node tests/browser.mjs --replay`，再核对公开部署 |
+
+## 持久化与并发语义
+
+一个被调查仓库对应一个 Studio 工作区。启动时通过文件租约确保一个宿主写入该工作区。后台线程池最多同时运行四项任务；训练与权重预测另用同一把锁，以免并发创建模型干扰随机状态。任务事件按 `(run_id, seq)` 编号。浏览器断开只会中止订阅，后台任务仍由服务管理。
+
+| 集合 | 数据 | 修改时应保护的行为 |
+| --- | --- | --- |
+| `studio_runs` | 类型、状态、固定输入问题、HEAD、结果、错误 | `queued → running → completed/failed`；取消经历 `cancelling → cancelled`。服务重启将仍在处理的项标为 `interrupted` |
+| `studio_events` | 角色、动作、数据和顺序号 | 续订时能从上次 seq 继续读；界面上的成功以任务最终状态与产物为准 |
+| `studio_objects` | 图、索引元数据、检查点、小镇状态、协议登记等 | 以 `(kind,id)` 隔离用途。研究检查点的 key 包含原任务 ID 和输入摘要，恢复必须沿用同一任务 ID |
+| `documents`、`memories` | 原文切片及来源；带 scope 的情景、语义、程序记忆 | 已完成结果内嵌所用来源，更新知识库后旧结果仍可阅读。调整检索时校验当前 HEAD 与居民/工作区边界 |
+| `runs`、`events` | 独立 Git 调查的状态、检查点版本和证据事件 | 通过期望版本做条件更新；状态和对应事件在同一事务落盘。这套乐观并发机制属于 Git 调查路径 |
+| `policies/<id>.pt` | 训练完成后的模型权重 | 临时文件写完后替换。数据库的训练报告与磁盘权重使用同一任务 ID |
+
+Studio 的事件、研究步骤缓存、终态分别落盘。外部模型已经成功、缓存写入前进程退出时，恢复可能重复请求。恢复研究会重新进入执行逻辑，按输入复用已完成步骤。训练、旅行和评测从其任务入口重新执行。变更表结构时检查已有 SQLite 文件的升级路径；建表发生在 [Store](../strata/store.py) 与 [Database](../strata/studio/db.py) 初始化处。目前没有独立的 schema 迁移版本管理器。[异路径迁移与读回验证](MIGRATION.md)
+
+## 例：给研究 Agent 增加一个证据工具
+
+1. 从 [Registry](../strata/studio/tools.py) 的 `CATALOG` 和 `Registry.call` 开始。已有 `commit_history` 展示了无参数工具怎样读取固定 HEAD，`search_sources` 展示了如何返回带 ID、标题、正文、来源的切片。
+2. 为新工具定义输入类型、边界及凭何种资料形成结论。现有公共参数校验假设输入值为字符串；数值、布尔或可选字段需要一起调整校验与测试。涉及 Git 时使用本轮的 `head`。需要外网的能力要遵守研究请求的 `web` 选择。
+3. 明确暴露面。研究调用来自 Registry；MCP 有独立的装饰器及工具列表，本地策略也显式选择工具。需要接入哪个入口，就在那个入口注册并验证。
+4. 写一条成功调用和一条无效参数用例。在研究台检查 `tool.call`、`tool.result`、`context.packed` 和报告引用，最后用另一个任务 ID 再跑一次，避免旧检查点掩盖改动。

@@ -6,6 +6,8 @@
 
 **[直接体验三次真实运行回放](https://glimjoe.github.io/strata-agent-studio/)** · [GitHub 自动验收](https://github.com/glimjoe/strata-agent-studio/actions/workflows/verify.yml)
 
+换电脑后，从[开发接手指南](docs/DEVELOPMENT.md)安装和验收。需要保留旧调查或训练权重时，先读[工作区迁移](docs/MIGRATION.md)。修改后端与协议可查[开发架构](docs/ARCHITECTURE.md)和[本机接口](docs/INTERFACES.md)。
+
 ## 启动
 
 需要 Git、Python 3.11–3.13 和 curl。以下命令适用于 macOS 和 Linux。

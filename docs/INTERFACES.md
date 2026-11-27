@@ -1,0 +1,78 @@
+# 本机工作室接口
+
+先按[开发指南](DEVELOPMENT.md)启动 Studio。以下路径均相对于终端打印的地址，示例请求显式选择本地策略。服务绑定 `127.0.0.1`，接受实际端口对应的 `localhost` 或 `127.0.0.1` Host；浏览器写请求需同源。POST 请求体为 JSON 对象，Studio 模式上限 65,536 字节。无参数 POST 也传 `{}`。[HTTP 边界](../strata/server.py) · [Studio 路由](../strata/studio/http.py)
+
+## 一次可复跑的研究
+
+在同一终端执行。将 BASE 的端口改为实际值。任务初次提交返回 HTTP 202；流中的 `trace` 为逐步事件，`done` 会给出终态。
+
+```sh
+BASE=http://127.0.0.1:8765
+RID=$(curl -fsS -H 'Content-Type: application/json' \
+  -d '{"kind":"research","mode":"react","backend":"local","question":"查找本仓库的 Git 提交证据"}' \
+  "$BASE/studio/api/runs" | python3 -c 'import sys,json; print(json.load(sys.stdin)["id"])')
+curl -fsSN "$BASE/studio/api/runs/$RID/stream"
+curl -fsS "$BASE/studio/api/runs/$RID" | python3 -c \
+  'import sys,json; r=json.load(sys.stdin); print(r["status"],r["error"]); assert r["status"]=="completed"; print(r["result"]["citations"])'
+curl -fsS "$BASE/studio/api/runs/$RID/export"
+```
+
+任务 ID 是 32 位小写十六进制。断线后可携带 `Last-Event-ID` 请求头，或在 `events` / `stream` 加 `?after=上次序号`。前端 SSE 是 Studio 自身的接口。A2A 的能力由其 Agent Card 单独声明。
+
+### 任务字段
+
+| 类型 | 请求示例要点 | 结果 |
+| --- | --- | --- |
+| research | `question` 必填；`mode` 可从 overview.modes 读取；`backend` 为 local 或 openai；`budget` 为 600–18000 字符。可选 `web:true` 开启论文检索，`parent` 传已完成任务 ID | 报告、引用、来源与运行用量。省略 backend 时任务入口默认 openai |
+| workflow | `kind:"research",mode:"workflow",graph:{name,nodes,edges}`；可直接用 overview.default_graph | 经 DAG 类型校验后按拓扑顺序执行；节点事件记录输入和产物 |
+| travel | `kind:"travel",backend:"local",city:"成都",days:2,money:900`；可选 ISO 日期 `start`、`live_data:true`。days 范围 1–5，money 为整数 | 日程、预算估算、天气和住宿来源；实时数据与离线样例分开标识 |
+| training | `kind:"training",backend:"local",seed:17`；种子 0–99999 | 初始/SFT/GRPO 指标、留出集、权重文件名；完成后用 predict 读取 |
+| eval | `kind:"eval",backend:"local"`；OpenAI 会增加在线工具选择；另用 `profile:"bfcl",backend:"openai"` 运行三道固定样本 | 逐题期望、实际和通过状态 |
+
+### Studio HTTP 速查
+
+下表省略前缀 `/studio/api`。`runs/{id}/cancel` 和 `resume` 应以随后读回的状态确认效果。
+
+| 方法与路径 | 字段 / 用途 |
+| --- | --- |
+| GET `/overview` | repo、head、index、configured、model、modes、最近任务、工具和默认图 |
+| POST `/runs`；GET `/runs/{id}` | 创建和读取任务；状态在 `status`，失败说明在 `error` |
+| GET `/runs/{id}/events`、`/stream`、`/export` | 分别为 JSON 事件、SSE 与 Markdown 下载；后两项也使用完整的 `/runs/{id}/…` 路径 |
+| POST `/runs/{id}/cancel`、`/runs/{id}/resume` | 传 `{}`；恢复 failed、interrupted 或 cancelled 的原任务 |
+| POST `/runs/{id}/predict` | `{"text":"please inspect commit then act"}`；已完成训练的两步动作、tokens 和注意力矩阵 |
+| GET `/search?q=…`、GET/POST `/documents`、POST `/reindex` | search 返回原文片段；上传使用 `title,body`；reindex 读取当前提交 |
+| GET/POST `/memories` | 写入 `kind,body`，类型为 episodic、semantic、procedural；此入口作用于 workspace |
+| GET/POST `/graphs` | 图使用 `name,nodes,edges`；节点为 `{id,op}`，边为两个节点名的数组。合法算子见 overview.operators |
+| GET `/town`、POST `/town/tick`、POST `/town/speak` | 推进一个时刻传 `{}`；对话传 `resident,message,backend`，居民 ID 见 town.residents |
+| POST `/gaia-grade`、POST `/compare` | 前者传 `truth,predictions` 两段 JSONL 文本，字段分别是 task_id + Final answer / model_answer。后者传 `first,second` 两个同题已完成研究的 ID，会调用真实模型两次 |
+| POST `/mcp-probe`、POST `/agents` | 前者传 `{}` 实测 stdio；后者传 `id,name,url` 登记本地发现目录 |
+
+Git 调查另用 `/git` 与 `/api/…`。它的会话 ID、乐观版本号和 `complete` 状态属于 Git 引擎，Studio 使用 `completed`。通过 CLI 打开 Studio 内的 Git 调查时，两者须指向同一个 Studio 子目录。[Git 调查指南](GIT_AGENT.md) · [路径与数据布局](MIGRATION.md)
+
+## MCP、A2A 与低代码消费者
+
+**MCP。** 协议客户端启动 Python 子进程，通过 stdin/stdout 通信。自建客户端需传绝对解释器、仓库及状态目录，并将工作目录设为 Studio 代码根目录。命令中的 `--state` 指 MCP 直接使用的数据库目录；需要共用 Studio 资料时传 Studio 的十二位工作区目录。内置 probe 自动使用当前工作区并完成初始化、工具/资源/提示列表和一次 commit_history 调用。
+
+```sh
+curl -fsS -H 'Content-Type: application/json' -d '{}' "$BASE/studio/api/mcp-probe" |
+  python3 -c 'import json,sys; r=json.load(sys.stdin); print(r["protocol"],r["tools"]); assert "commit_history" in r["tools"] and "strata://workspace" in r["resources"]'
+```
+
+**A2A。** 客户端从 `GET /.well-known/agent-card.json` 发现默认研究服务。研究、旅行分别使用 `POST /a2a/research`、`POST /a2a/travel`，均为 v0.3 JSON-RPC。请求示例中的 messageId 在本 agent 内用于去重，重复执行会取得原任务；新问题需生成新 messageId。顶层 JSON-RPC id 仅用来对应本次请求。
+
+```sh
+curl -fsS -H 'Content-Type: application/json' -d '{
+  "jsonrpc":"2.0","id":"rpc-1","method":"message/send",
+  "params":{"message":{"kind":"message","role":"user","messageId":"handoff-evidence-1",
+  "parts":[{"kind":"text","text":"解释研究 Agent 怎样保留证据"}]},
+  "configuration":{"blocking":true}}}' "$BASE/a2a/research"
+.venv/bin/python tests/protocol_client.py "$BASE"
+```
+
+用返回的 `result.id` 作为 `tasks/get` 的 `params.id`。blocking 默认等待最多约 75 秒，之后可查询任务；按 JSON-RPC 的 `error` 或 `result.status.state` 判断。内置适配器提交 local 任务，卡片声明不支持 A2A 推送与流式。独立 SDK 0.3.26 的验收脚本会检查发现、已完成任务、artifact 和按 ID 回读。[A2A 实现](../strata/studio/protocols.py) · [独立客户端](../tests/protocol_client.py)
+
+**ANP 发现。** `GET /.well-known/agent-descriptions` 列出内置与登记过的服务；`GET /agents/{id}/ad.json` 返回 JSON-LD 描述。`GET /agents/research/card.json` 和 `/agents/travel/card.json` 返回各自的 A2A 卡片。当前范围是本地描述、登记与发现。
+
+**低代码。** `GET /integrations/openapi.json` 与 `GET /integrations/n8n.json` 返回基于本次 Host 生成的定义。n8n 文件包含手动触发器与 HTTP 请求，导入后按实际本机地址运行。`POST /integrations/research` 接受 `question` 和可选 backend，默认 local，走 ReAct，最多同步等待约 90 秒；调用方读 `status`，若仍在处理则轮询 `result_url`。成功响应带 `id,status,answer,citations`，实现还返回 `error,result_url`。Dify/Coze 可取用 OpenAPI 定义，云平台与容器内的 localhost 指向其自身。[导出实现](../strata/studio/integrations.py)
+
+无效 JSON 或字段优先查 400；Host/Origin 拒绝查 403；工作区内查不到路径或 ID 查 404；请求体大小和内容类型分别查 413、415。任务已接收后失败会出现在任务记录中，轮询请求本身可以返回 HTTP 200。

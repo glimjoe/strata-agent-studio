@@ -234,7 +234,9 @@ def handle(h, service, path, post, data):
             row = db.run(rid)
             if row["kind"] != "training" or row["status"] != "completed":
                 raise ValueError("缺少已完成的策略检查点")
-            result = predict(service.directory, rid, data["text"][:200])
+            # Initializing the checkpoint model also consumes the CPU RNG.
+            with service.train_lock:
+                result = predict(service.directory, rid, data["text"][:200])
         else:
             raise KeyError()
     elif route == "search" and not post:

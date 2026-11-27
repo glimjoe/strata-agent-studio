@@ -1,0 +1,293 @@
+[
+  {
+    "id": "git",
+    "title": "查出版本变更的原始提交",
+    "kind": "ReAct · Git",
+    "summary": "可复核的 2.0.0 提交",
+    "question": "哪个提交首次把本仓库的版本号设为 2.0.0？",
+    "events": [
+      [
+        "调度器",
+        "run.started",
+        "固定 Git HEAD b1ef1b75dbb8"
+      ],
+      [
+        "研究员",
+        "model.result",
+        "gpt-6.1-terra · high · 输入 250 / 输出 99 tokens"
+      ],
+      [
+        "研究员",
+        "tool.call",
+        "trace_target(strata/__init__.py::__version__ = \"2.0.0\")"
+      ],
+      [
+        "研究员",
+        "tool.result",
+        "trace_target 返回 1 条来源"
+      ],
+      [
+        "研究员",
+        "tool.call",
+        "commit_history()"
+      ],
+      [
+        "研究员",
+        "tool.result",
+        "commit_history 返回 1 条来源"
+      ],
+      [
+        "研究员",
+        "model.result",
+        "gpt-6.1-terra · high · 输入 667 / 输出 124 tokens"
+      ],
+      [
+        "研究员",
+        "tool.call",
+        "search_sources(\"b1ef1b75dbb81e6a344ab9716ce7536c9ae29980\" \"__version__\")"
+      ],
+      [
+        "研究员",
+        "tool.result",
+        "search_sources 返回 4 条来源"
+      ],
+      [
+        "研究员",
+        "tool.call",
+        "search_sources(\"strata/__init__.py\" \"2.0.0\" 原始调查)"
+      ],
+      [
+        "研究员",
+        "tool.result",
+        "search_sources 返回 4 条来源"
+      ],
+      [
+        "研究员",
+        "model.result",
+        "gpt-6.1-terra · high · 输入 2312 / 输出 333 tokens"
+      ],
+      [
+        "上下文",
+        "context.packed",
+        "纳入 8 条证据，使用 8420 / 8500 字符"
+      ],
+      [
+        "撰稿人",
+        "model.result",
+        "gpt-6.1-terra · high · 输入 3240 / 输出 455 tokens"
+      ],
+      [
+        "撰稿人",
+        "draft.created",
+        "报告引用 3 条来源"
+      ]
+    ],
+    "outcome": "已执行 `trace_target`。原始调查（`原始 Git 调查`）显示，目标文本由不存在变为存在，变化发生在提交 `b1ef1b75dbb81e6a344ab9716ce7536c9ae29980`；调查窗口为 2，未截断 [D5133d61be92e6ef]。\n\n该提交的标题为 “Build a multi-agent research, workflow and training studio”，时间为 2026-11-27 16:46:23 +08:00 [Dfc284f3f4409903]。该提交的 `strata/__init__.py` 第 3 行确有 `__version__ = \"2.0.0\"` [Dbf6817b1176a965]。",
+    "facts": [
+      [
+        "模型",
+        "gpt-6.1-terra / high"
+      ],
+      [
+        "报告引用",
+        "3"
+      ],
+      [
+        "提交",
+        "b1ef1b75d"
+      ]
+    ],
+    "links": [
+      [
+        "核对版本字段",
+        "https://github.com/glimjoe/strata-agent-studio/blob/b1ef1b75dbb81e6a344ab9716ce7536c9ae29980/strata/__init__.py#L3"
+      ],
+      [
+        "查看该提交",
+        "https://github.com/glimjoe/strata-agent-studio/commit/b1ef1b75dbb81e6a344ab9716ce7536c9ae29980"
+      ]
+    ]
+  },
+  {
+    "id": "policy",
+    "title": "训练一个两步工具策略",
+    "kind": "SFT → GRPO",
+    "summary": "同一留出集的三次对照",
+    "question": "在同一组未参与训练的措辞组合上，策略能否正确选工具并执行核验？",
+    "success": [
+      0.0,
+      0.2916666666666667,
+      0.5416666666666666,
+      0.25,
+      0.5,
+      0.6666666666666666,
+      0.5833333333333334,
+      0.625,
+      0.7083333333333334,
+      0.6666666666666666,
+      0.6666666666666666,
+      0.6666666666666666
+    ],
+    "events": [
+      [
+        "训练器",
+        "train.metric",
+        "SFT · 第 1 轮 · loss 2.2129 · 留出集成功率 0.0%"
+      ],
+      [
+        "训练器",
+        "train.metric",
+        "SFT · 第 5 轮 · loss 0.9364 · 留出集成功率 29.2%"
+      ],
+      [
+        "训练器",
+        "train.metric",
+        "SFT · 第 9 轮 · loss 0.757 · 留出集成功率 54.2%"
+      ],
+      [
+        "训练器",
+        "train.metric",
+        "SFT · 第 13 轮 · loss 0.6643 · 留出集成功率 25.0%"
+      ],
+      [
+        "训练器",
+        "train.metric",
+        "SFT · 第 17 轮 · loss 0.653 · 留出集成功率 50.0%"
+      ],
+      [
+        "训练器",
+        "train.metric",
+        "SFT · 第 21 轮 · loss 0.5614 · 留出集成功率 66.7%"
+      ],
+      [
+        "训练器",
+        "train.metric",
+        "SFT · 第 24 轮 · loss 0.478 · 留出集成功率 58.3%"
+      ],
+      [
+        "训练器",
+        "train.metric",
+        "GRPO · 第 1 轮 · loss -0.0149 · 留出集成功率 62.5%"
+      ],
+      [
+        "训练器",
+        "train.metric",
+        "GRPO · 第 4 轮 · loss -0.0078 · 留出集成功率 70.8%"
+      ],
+      [
+        "训练器",
+        "train.metric",
+        "GRPO · 第 7 轮 · loss -0.0036 · 留出集成功率 66.7%"
+      ],
+      [
+        "训练器",
+        "train.metric",
+        "GRPO · 第 10 轮 · loss -0.0056 · 留出集成功率 66.7%"
+      ],
+      [
+        "训练器",
+        "train.metric",
+        "GRPO · 第 12 轮 · loss -0.0059 · 留出集成功率 66.7%"
+      ]
+    ],
+    "outcome": "同一留出集共 24 题。初始化命中 0 题，监督微调后 14 题，GRPO 更新后 16 题。测量对象为本地小型 Transformer 对两步工具动作的预测。",
+    "facts": [
+      [
+        "模型参数",
+        "10438"
+      ],
+      [
+        "训练 / 留出",
+        "72 / 24"
+      ],
+      [
+        "随机种子",
+        "17"
+      ]
+    ],
+    "links": [
+      [
+        "查看训练实现",
+        "https://github.com/glimjoe/strata-agent-studio/blob/main/strata/studio/training.py"
+      ]
+    ]
+  },
+  {
+    "id": "trip",
+    "title": "为成都编排一日行程",
+    "kind": "MCP · 多角色",
+    "summary": "一次协商，三个工具",
+    "question": "景点、天气、住宿研究员如何共用一次 MCP 连接并形成行程？",
+    "events": [
+      [
+        "MCP 客户端",
+        "mcp.initialize",
+        "stdio · 2025-11-25 · 发现 6 个工具"
+      ],
+      [
+        "景点研究员",
+        "tool.call",
+        "travel_places · Chengdu"
+      ],
+      [
+        "天气研究员",
+        "tool.call",
+        "travel_weather · Chengdu"
+      ],
+      [
+        "住宿研究员",
+        "tool.call",
+        "travel_lodging · Chengdu"
+      ],
+      [
+        "景点研究员",
+        "tool.result",
+        "读取 30 个带坐标的地点"
+      ],
+      [
+        "天气研究员",
+        "tool.result",
+        "天气预报来源 https://open-meteo.com/"
+      ],
+      [
+        "住宿研究员",
+        "tool.result",
+        "取得 4 个住宿候选"
+      ],
+      [
+        "旅行规划师",
+        "itinerary.created",
+        "1 天 · 已知费用小计 ¥90"
+      ]
+    ],
+    "outcome": "该次查询安排的地点为 Chengdu Sports Centre → St John's Church, Chengdu → Gulou South Street Mosque。当时返回 4 个住宿候选。费用小计仅覆盖已知项目。",
+    "facts": [
+      [
+        "来源模式",
+        "实时数据快照"
+      ],
+      [
+        "住宿候选",
+        "4"
+      ],
+      [
+        "当日直线里程",
+        "0.76 km"
+      ]
+    ],
+    "links": [
+      [
+        "景点 · Wikipedia",
+        "https://en.wikipedia.org/wiki/Chengdu"
+      ],
+      [
+        "天气 · Open-Meteo",
+        "https://open-meteo.com/"
+      ],
+      [
+        "地图 · © OpenStreetMap contributors",
+        "https://www.openstreetmap.org/copyright"
+      ]
+    ]
+  }
+]

@@ -81,7 +81,17 @@ export async function studioBrowser({
   await byText("运行 SFT → GRPO");
   await pageText("加载检查点预测");
   await byText("预测动作");
-  await waitPage("document.querySelector('#details').open");
+  await waitPage("!!document.querySelector('#details[open] canvas.attention')");
+  await byText("查看数值");
+  await waitPage("!!document.querySelector('#details[open] pre')");
+  const prediction = JSON.parse(
+    await evaluate("document.querySelector('#details pre').textContent"),
+  );
+  assert.equal(prediction.attention.length, prediction.tokens.length);
+  for (const [i, row] of prediction.attention.entries()) {
+    assert.ok(Math.abs(row.reduce((sum, value) => sum + value, 0) - 1) < 0.002);
+    assert.ok(row.slice(i + 1).every((value) => value === 0));
+  }
   await click("#close");
   await nav("protocol", "协议中心");
   await byText("连接并调用");

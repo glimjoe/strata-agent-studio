@@ -822,3 +822,11 @@ details summary {
     overflow: hidden;
   }
 }
+.attention {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: 14px 0;
+  background: #f6f8ef;
+  border-radius: 5px;
+}

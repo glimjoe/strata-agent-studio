@@ -116,9 +116,11 @@ def bfcl(service, trace):
 
 
 def gaia_equal(predicted, reference):
-    def number(s):
+    def number(s, *, prediction=False):
+        if prediction:
+            s = s.translate(str.maketrans("", "", ",$%"))
         try:
-            return float(str(s).translate(str.maketrans("", "", ",$%")))
+            return float(s)
         except ValueError:
             return None
 
@@ -133,14 +135,14 @@ def gaia_equal(predicted, reference):
     reference = str(reference)
     predicted = str(predicted)
     if number(reference) is not None:
-        return number(reference) == number(predicted)
+        return number(reference) == number(predicted, prediction=True)
     if "," in reference or ";" in reference:
         left = re.split("[,;]", reference)
         right = re.split("[,;]", predicted)
         if len(left) != len(right):
             return False
         return all(
-            number(x) == number(y)
+            number(x) == number(y, prediction=True)
             if number(x) is not None
             else norm(x, False) == norm(y, False)
             for x, y in zip(left, right)

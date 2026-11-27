@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      name="description"
+      content="Strata Studio 的三次真实智能体运行回放：Terra 工具调用、策略训练、多角色旅行。"
+    />
+    <title>Strata Studio · 公开运行回放</title>
+    <link rel="stylesheet" href="replay.css" />
+    <script src="replay.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <div class="frame bar">
+        <a class="brand" href="./"><span>≋</span> Strata <i>Studio</i></a
+        ><a class="source" href="https://github.com/glimjoe/strata-agent-studio"
+          >查看源代码 ↗</a
+        >
+      </div>
+    </header>
+    <main class="frame">
+      <div class="heading">
+        <div>
+          <p class="eyeline">Strata Studio / 公开演示</p>
+          <h1>运行回放</h1>
+          <p>选择一次真实运行，逐步查看智能体的动作、证据与结果。</p>
+        </div>
+        <div class="scope">
+          回放数据已随代码发布<br />可直接浏览，无需 API key
+        </div>
+      </div>
+      <nav id="cases" aria-label="选择演示"></nav>
+      <section class="console">
+        <div class="plot">
+          <div class="plothead">
+            <span id="kind"></span><strong id="progress"></strong>
+          </div>
+          <h2 id="title">读取记录中</h2>
+          <p id="question"></p>
+          <canvas id="chart" aria-label="当前运行的事件位置"></canvas>
+          <div class="controls">
+            <button id="previous" aria-label="上一步">←</button
+            ><button id="play">播放</button
+            ><button id="next" aria-label="下一步">→</button
+            ><input
+              type="range"
+              min="0"
+              value="0"
+              id="step"
+              aria-label="选择步骤"
+            />
+          </div>
+        </div>
+        <aside>
+          <h2>所选步骤</h2>
+          <p class="label" id="role"></p>
+          <h3 id="action"></h3>
+          <p id="detail" aria-live="polite"></p>
+          <div class="facts" id="facts"></div>
+        </aside>
+      </section>
+      <section class="report">
+        <h2>运行结果</h2>
+        <p id="outcome"></p>
+        <div id="links"></div>
+      </section>
+      <section class="trace">
+        <h2>完整事件序列</h2>
+        <ol id="timeline"></ol>
+      </section>
+      <footer>
+        <a href="https://github.com/glimjoe/strata-agent-studio#启动"
+          >在本机启动完整工作室 ↗</a
+        >
+      </footer>
+    </main>
+  </body>
+</html>

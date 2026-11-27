@@ -6,7 +6,7 @@ import venv
 from pathlib import Path
 
 PACKAGES = {
-    "agentscope": ["agentscope==1.0.10", "mcp>=1.12,<2"],
+    "agentscope": ["agentscope==1.0.10", "mcp>=1.12,<2", "tqdm>=4,<5"],
     "camel": ["camel-ai==0.2.90", "mcp>=1.12,<2"],
 }
 if __name__ == "__main__":

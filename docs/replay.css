@@ -1,0 +1,280 @@
+:root {
+  --ink: #22312c;
+  --muted: #58675e;
+  --line: #d2dbcb;
+  --card: #fffef8;
+  --panel: #203a31;
+  --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  color: var(--ink);
+  background: #f4f5ef;
+  font:
+    15px/1.65 "Inter",
+    -apple-system,
+    "PingFang SC",
+    sans-serif;
+}
+.frame {
+  width: min(1140px, 92vw);
+  margin: auto;
+}
+header {
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+}
+.bar,
+.heading,
+.plothead,
+.controls,
+.facts,
+nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.bar {
+  height: 66px;
+}
+.brand {
+  font-weight: 720;
+  font-size: 26px;
+  letter-spacing: -1.8px;
+  text-decoration: none;
+}
+.brand span {
+  color: #839c65;
+}
+.brand i {
+  font-family: Georgia, serif;
+}
+.source,
+footer a,
+#links a {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 650;
+  text-underline-offset: 3px;
+}
+a {
+  color: inherit;
+}
+.heading {
+  margin: 38px 0 24px;
+  align-items: flex-end;
+}
+.eyeline,
+.scope,
+.label,
+.plothead {
+  font: 12px/1.6 var(--mono);
+}
+.heading p,
+.scope {
+  color: var(--muted);
+  margin: 0;
+}
+.heading h1 {
+  font-size: clamp(37px, 5vw, 62px);
+  letter-spacing: -0.07em;
+  line-height: 1.1;
+  margin: 8px 0;
+}
+.scope {
+  text-align: right;
+}
+button {
+  font: inherit;
+  cursor: pointer;
+}
+nav {
+  align-items: stretch;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+nav button {
+  flex: 1;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 12px 16px;
+  background: var(--card);
+  color: var(--ink);
+}
+nav button small {
+  display: block;
+  font: 11px/1.8 var(--mono);
+  color: var(--muted);
+}
+nav button[aria-pressed="true"] {
+  background: #e5efd6;
+  border-color: #88aa77;
+}
+.console {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr;
+  gap: 13px;
+}
+.plot,
+aside,
+.report,
+.trace {
+  padding: 24px 26px;
+  border-radius: 12px;
+}
+.plot {
+  background: var(--panel);
+  color: #edf5e5;
+}
+.plothead {
+  color: #c4ddb9;
+}
+.plot h2 {
+  margin: 14px 0 6px;
+  font-size: clamp(23px, 2.8vw, 34px);
+  line-height: 1.3;
+  letter-spacing: -0.045em;
+}
+.plot p {
+  color: #cbdacb;
+  font-size: 13px;
+  margin: 0;
+}
+.plot canvas {
+  width: 100%;
+  height: 105px;
+  display: block;
+}
+.controls button {
+  background: #d3eab7;
+  color: #263a29;
+  border: 0;
+  border-radius: 4px;
+  padding: 4px 10px;
+  font-size: 13px;
+}
+.controls input {
+  flex: 1;
+  min-width: 35px;
+  accent-color: #bad59e;
+}
+aside,
+.report,
+.trace {
+  border: 1px solid var(--line);
+  background: var(--card);
+}
+h2 {
+  margin: 0 0 10px;
+  font-size: 19px;
+}
+h3 {
+  margin: 4px 0;
+  font-size: 20px;
+}
+aside p {
+  margin: 6px 0;
+  overflow-wrap: anywhere;
+}
+#detail {
+  min-height: 46px;
+}
+.label {
+  color: #765886;
+}
+.facts {
+  margin-top: 16px;
+  padding-top: 13px;
+  border-top: 1px solid var(--line);
+  align-items: flex-start;
+}
+.facts small,
+.facts b {
+  display: block;
+  font-size: 11px;
+}
+.facts b {
+  font: 600 12px/1.7 var(--mono);
+  word-break: break-word;
+}
+.facts small {
+  color: var(--muted);
+}
+.report,
+.trace {
+  margin-top: 15px;
+}
+.report p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 8px 0 12px;
+}
+#links a {
+  margin-right: 16px;
+}
+.trace ol {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.trace li button {
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--line);
+  text-align: left;
+  padding: 8px;
+  background: transparent;
+  color: inherit;
+}
+.trace li button[aria-current="true"] {
+  background: #edf2e5;
+}
+.trace li span {
+  font: 12px var(--mono);
+  color: var(--muted);
+  padding-right: 16px;
+}
+footer {
+  margin: 20px 0 40px;
+}
+@media (max-width: 710px) {
+  .frame {
+    width: 92vw;
+  }
+  .console {
+    grid-template-columns: 1fr;
+  }
+  .heading {
+    margin: 24px 0 16px;
+  }
+  .scope {
+    display: none;
+  }
+  nav {
+    gap: 5px;
+  }
+  nav button {
+    padding: 7px;
+    font-size: 12px;
+  }
+  nav button small {
+    font-size: 10px;
+  }
+  .plot,
+  aside,
+  .report,
+  .trace {
+    padding: 16px;
+  }
+  .facts {
+    margin-top: 10px;
+  }
+  .plot canvas {
+    height: 85px;
+  }
+}

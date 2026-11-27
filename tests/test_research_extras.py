@@ -5,7 +5,7 @@ import unittest
 
 from strata.demo import demo_repo
 from strata.repository import Repository
-from strata.studio.benchmarks import gaia_grade
+from strata.studio.benchmarks import gaia_equal, gaia_grade
 from strata.studio.bridge import python_for
 from strata.studio.integrations import api_schema, n8n_workflow
 from strata.studio.protocols import register, discovery
@@ -20,10 +20,16 @@ class ResearchExtras(unittest.TestCase):
         self.addCleanup(self.s.close)
 
     def test_gaia_local_grading_alignment(self):
-        truth = '{"task_id":"a","Final answer":"1,200"}\n{"task_id":"b","Final answer":"A;B"}'
-        pred = '{"task_id":"b","model_answer":"a,b"}\n{"task_id":"a","model_answer":"$1200"}'
+        truth = '{"task_id":"a","Final answer":"1200"}\n{"task_id":"b","Final answer":"A;B"}'
+        pred = '{"task_id":"b","model_answer":"a,b"}\n{"task_id":"a","model_answer":"$1,200"}'
         self.assertEqual(gaia_grade(truth, pred)["passed"], 2)
         self.assertEqual(gaia_grade(truth, pred.splitlines()[0])["passed"], 1)
+
+    def test_gaia_list_boundaries(self):
+        self.assertFalse(gaia_equal("12", "1,2"))
+        self.assertTrue(gaia_equal("1%;2", "1,2"))
+        self.assertFalse(gaia_equal("AB,2", "A.B,2"))
+        self.assertTrue(gaia_equal("A B", "A.B"))
 
     def test_lowcode_contract_and_local_discovery(self):
         schema = api_schema("http://localhost")

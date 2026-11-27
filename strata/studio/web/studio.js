@@ -227,14 +227,30 @@ function btnRow(title, sub, fn, tag) {
 }
 function sourceRow(s) {
   return btnRow(s.title, s.source, () => {
-    const footer=box("chips",P(s.source));
-    let href=null;
-    if (/^https?:\/\//.test(s.source)) href=s.source;
-    const git=/^git:([a-f0-9]{40,64})(?::(.+?)#(L\d+-L\d+))?$/.exec(s.source);
-    if(git && home.repository_url) href=git[2]?home.repository_url+"/blob/"+git[1]+"/"+git[2].split("/").map(encodeURIComponent).join("/")+"#"+git[3]:home.repository_url+"/commit/"+git[1];
-    if(/^run:[a-f0-9]{32}$/.test(s.source)) href="/git?run="+s.source.slice(4);
-    if(href){const a=E("a","link","打开原始来源 ↗");a.href=href;a.target="_blank";a.rel="noopener noreferrer";footer.append(a);}
-    dialog(s.title,E("div","chip",s.id),E("p","result",s.body),footer);
+    const footer = box("chips", P(s.source));
+    let href = null;
+    if (/^https?:\/\//.test(s.source)) href = s.source;
+    const git = /^git:([a-f0-9]{40,64})(?::(.+?)#(L\d+-L\d+))?$/.exec(s.source);
+    if (git && home.repository_url)
+      href = git[2]
+        ? home.repository_url +
+          "/blob/" +
+          git[1] +
+          "/" +
+          git[2].split("/").map(encodeURIComponent).join("/") +
+          "#" +
+          git[3]
+        : home.repository_url + "/commit/" + git[1];
+    if (/^run:[a-f0-9]{32}$/.test(s.source))
+      href = "/git?run=" + s.source.slice(4);
+    if (href) {
+      const a = E("a", "link", "打开原始来源 ↗");
+      a.href = href;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      footer.append(a);
+    }
+    dialog(s.title, E("div", "chip", s.id), E("p", "result", s.body), footer);
   });
 }
 function section(t, tail) {
@@ -258,36 +274,54 @@ function topology(c, mode) {
   c.height = h * ratio;
   const g = c.getContext("2d");
   g.scale(ratio, ratio);
-  const spots =
-    mode === "team"
-      ? [
-          [0.1, 0.53, "规划"],
-          [0.39, 0.25, "研究 A"],
-          [0.39, 0.78, "研究 B"],
-          [0.68, 0.51, "审稿"],
-          [0.94, 0.51, "报告"],
-        ]
-      : [
-          [0.08, 0.52, "问题"],
-          [0.36, 0.35, "决策"],
-          [0.64, 0.67, "工具"],
-          [0.93, 0.45, "报告"],
-        ];
-  const edges =
-    mode === "team"
-      ? [
-          [0, 1],
-          [0, 2],
-          [1, 3],
-          [2, 3],
-          [3, 4],
-        ]
-      : [
-          [0, 1],
-          [1, 2],
-          [2, 1],
-          [1, 3],
-        ];
+  const sequences = {
+    simple: ["问题", "检索", "写作"],
+    plan: ["规划", "子任务", "汇总"],
+    reflection: ["草稿", "审稿", "修订"],
+    langgraph: ["检索", "草稿", "条件边", "报告"],
+    autogen: ["Scout", "Writer", "Reviewer", "Editor"],
+    agentscope: ["规划", "消息中心", "审稿", "修订"],
+    camel: ["导演", "作者", "反馈", "修订"],
+    workflow: ["输入", "检索", "审稿", "输出"],
+  };
+  let spots, edges;
+  if (mode === "team") {
+    spots = [
+      [0.08, 0.5, "规划"],
+      [0.37, 0.23, "研究 A"],
+      [0.37, 0.75, "研究 B"],
+      [0.67, 0.5, "审稿"],
+      [0.92, 0.5, "报告"],
+    ];
+    edges = [
+      [0, 1],
+      [0, 2],
+      [1, 3],
+      [2, 3],
+      [3, 4],
+    ];
+  } else if (mode === "react") {
+    spots = [
+      [0.08, 0.5, "问题"],
+      [0.37, 0.31, "决策"],
+      [0.58, 0.73, "工具"],
+      [0.92, 0.48, "报告"],
+    ];
+    edges = [
+      [0, 1],
+      [1, 2],
+      [2, 1],
+      [1, 3],
+    ];
+  } else {
+    const names = sequences[mode] || sequences.simple;
+    spots = names.map((name, i) => [
+      0.09 + (0.82 * i) / (names.length - 1),
+      i % 2 ? 0.59 : 0.38,
+      name,
+    ]);
+    edges = names.slice(1).map((_, i) => [i, i + 1]);
+  }
   g.strokeStyle = "#526d5c";
   g.lineWidth = 0.7;
   for (let x = 0; x < w; x += 14)
@@ -330,7 +364,10 @@ function topology(c, mode) {
 }
 function research() {
   const q = area(),
-    mode = select(Object.fromEntries(home.modes.map(k => [k, MODES[k]])), "react"),
+    mode = select(
+      Object.fromEntries(home.modes.map((k) => [k, MODES[k]])),
+      "react",
+    ),
     provider = backend(),
     web = input("", "checkbox");
   q.id = "question";
@@ -507,14 +544,45 @@ function renderOutcome(row, root) {
       box(
         "formline",
         prompt,
-        btn("预测动作", async () =>
+        btn("预测动作", async () => {
+          const p = await api("runs/" + row.id + "/predict", {
+            text: prompt.value,
+          });
+          const heat = E("canvas", "attention"),
+            g = heat.getContext("2d"),
+            n = p.tokens.length;
+          const cell = 38,
+            margin = 85;
+          heat.width = margin + n * cell + 6;
+          heat.height = 52 + n * cell;
+          g.font = "11px monospace";
+          g.textBaseline = "middle";
+          g.textAlign = "right";
+          for (let i = 0; i < n; i++) {
+            g.fillStyle = "#263d32";
+            g.fillText(p.tokens[i], margin - 6, 40 + (i + 0.5) * cell);
+            g.save();
+            g.translate(margin + (i + 0.5) * cell, 34);
+            g.rotate(-0.6);
+            g.textAlign = "left";
+            g.fillText(p.tokens[i], 0, 0);
+            g.restore();
+            for (let j = 0; j < n; j++) {
+              const w = p.attention[i][j];
+              g.fillStyle = "rgba(49,109,76," + (0.04 + 0.95 * w) + ")";
+              g.fillRect(margin + j * cell, 40 + i * cell, cell - 1, cell - 1);
+            }
+          }
           dialog(
-            "模型输出",
-            jsonBox(
-              await api("runs/" + row.id + "/predict", { text: prompt.value }),
+            "检查点预测",
+            E("h3", "", p.actions.join(" → ")),
+            P(
+              "第一层注意力权重，四个头取均值。每一行只可见当前及之前的 token。",
             ),
-          ),
-        ),
+            heat,
+            btn("查看数值", () => dialog("注意力矩阵", jsonBox(p))),
+          );
+        }),
       ),
     );
   } else {

@@ -1,4 +1,5 @@
 // Optional end-to-end test. Node 22+ and Chrome are used only for this check.
+import {replayBrowser} from "./replay-browser.mjs";
 import {studioBrowser} from "./studio-browser.mjs";
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
@@ -36,10 +37,17 @@ function start(command, args) {
 }
 
 try {
-  const studio=process.argv[2]==="--studio";
-  const serverLog = start(process.env.PYTHON || (studio ? join(root,".venv/bin/python") : "python3"),
-    ["-B","strata.py","--state",join(tmp,"data"),...(studio?["studio","--key-file",join(tmp,"unused")]:["demo"]),"--port","0"]);
-  const url = await until(()=>serverLog().match(/http:\/\/127\.0\.0\.1:\d+/)?.[0],"web server");
+  const studio=process.argv[2]==="--studio", replay=process.argv[2]==="--replay";
+  let url;
+  if(replay && process.argv[3]) url=process.argv[3];
+  else if(replay) {
+    const log=start("python3",["-u","-m","http.server","0","--bind","127.0.0.1","--directory","docs"]);
+    url=await until(()=>{const m=log().match(/port (\d+)/);return m?"http://127.0.0.1:"+m[1]:null;},"replay server");
+  }else{
+    const serverLog = start(process.env.PYTHON || (studio ? join(root,".venv/bin/python") : "python3"),
+      ["-B","strata.py","--state",join(tmp,"data"),...(studio?["studio","--key-file",join(tmp,"unused")]:["demo"]),"--port","0"]);
+    url = await until(()=>serverLog().match(/http:\/\/127\.0\.0\.1:\d+/)?.[0],"web server");
+  }
   const browserLog = start(chrome,["--headless=new","--remote-debugging-port=0","--remote-debugging-address=127.0.0.1",
     "--user-data-dir="+join(tmp,"chrome"),"--disable-background-networking","--disable-component-update",
     "--disable-sync","--disable-default-apps","--no-first-run","about:blank"]);
@@ -75,7 +83,7 @@ try {
   await send("Page.enable");
   await send("Emulation.setDeviceMetricsOverride",{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
   await send("Page.navigate",{url});
-  if(studio){await studioBrowser({send,evaluate,waitPage,click,errors});}else{
+  if(replay){await replayBrowser({send,evaluate,waitPage,click,errors});}else if(studio){await studioBrowser({send,evaluate,waitPage,click,errors});}else{
   await waitPage("document.querySelector('#changes')?.children.length === 3");
   assert.equal(await evaluate("document.querySelector('#trajectory').textContent"),"60 → 5 → 60 → 5");
   assert.equal(await evaluate("document.querySelector('#snapshots').children.length"),9);

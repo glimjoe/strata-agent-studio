@@ -230,8 +230,20 @@ def predict(directory, rid, text):
     x = torch.tensor([query])
     actions = []
     with torch.no_grad():
+        hidden = model.embedding(x) + model.position(torch.arange(x.shape[1]))
+        mask = torch.ones(x.shape[1], x.shape[1], dtype=torch.bool).triu(1)
+        _, attention = model.encoder.layers[0].self_attn(
+            hidden, hidden, hidden, attn_mask=mask, need_weights=True
+        )
         for _ in range(2):
             a = int(model(x).argmax())
             actions.append(LABELS[a])
             x = torch.cat([x, torch.tensor([[IDS["!" + LABELS[a]]]])], 1)
-    return {"actions": actions, "checkpoint": rid}
+    return {
+        "actions": actions,
+        "checkpoint": rid,
+        "tokens": [VOCAB[i] for i in query],
+        "attention": [
+            [round(value, 4) for value in row] for row in attention[0].tolist()
+        ],
+    }

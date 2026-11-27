@@ -4,6 +4,8 @@
 
 ![Strata Studio 研究台实机截图](docs/studio.png)
 
+**[直接体验三次真实运行回放](https://glimjoe.github.io/strata-agent-studio/)** · [GitHub 自动验收](https://github.com/glimjoe/strata-agent-studio/actions/workflows/verify.yml)
+
 ## 启动
 
 需要 Git、Python 3.11–3.13 和 curl。以下命令适用于 macOS 和 Linux。
@@ -20,19 +22,25 @@ Mac 可在克隆后双击 **启动演示.command**。命令会打印本机工作
 
 使用 OpenAI 时，在项目根目录新建 key.property，写入自己的 API key，或设置 OPENAI_API_KEY 环境变量。密钥只由服务端读取。默认模型为 **gpt-6.1-terra**，推理强度为 **high**。研究台也支持离线检索与确定性策略，每条记录标出所用后端。浏览器始终连接本机服务。
 
+LangGraph 和 AutoGen 随主环境安装。AgentScope 与 CAMEL 使用各自的解释器，以兼容各 SDK 的依赖；安装完成后刷新工作台，策略菜单会显示对应选项。
+
+~~~sh
+python3 scripts/framework_envs.py all
+~~~
+
 ## 五分钟体验
 
 1. 在「研究台」选择 ReAct，提问“调用 commit_history，核对这个项目最近的提交”。查看原生工具调用、模型接收到的观察，以及报告中的来源 ID。
 2. 切换「多角色研究」。勾选「检索学术来源」，比较不同研究员的问题、返回的 DOI 和审稿后修改的内容。
 3. 在「工作流」删除草稿到审稿节点的边并保存，观察类型检查结果。恢复依赖后运行整张图，在轨迹里逐节点核对输入与产物。
 4. 在「旅行规划」生成两日行程，展开 MCP 握手与三次工具调用。到「赛博小镇」告诉居民一件事，再次对话查看召回记忆和好感度变化。
-5. 在「训练与评测」启动 SFT → GRPO，检查训练前后同一留出集的得分，再加载此次生成的检查点进行预测。可以用三道固定的公开 BFCL 样本实测 Terra 的原生工具选择。
+5. 在「训练与评测」启动 SFT → GRPO，检查训练前后同一留出集的得分，再加载此次生成的检查点进行预测，查看真实注意力矩阵。可以用三道固定的公开 BFCL 样本实测 Terra 的原生工具选择。
 
 ## 工作台
 
 | 页面 | 可执行能力 |
 | --- | --- |
-| 研究台 | 直接回答、ReAct、Plan-and-Solve、Reflection、多角色团队、工作流、框架驱动研究；原生 Responses 工具回传、来源校验、取消与检查点恢复、追问、报告导出 |
+| 研究台 | 直接回答、ReAct、Plan-and-Solve、Reflection、多角色团队、工作流、LangGraph、AutoGen、AgentScope 和 CAMEL 驱动研究；原生 Responses 工具回传、来源校验、取消与检查点恢复、追问、报告导出 |
 | 知识与记忆 | 索引提交快照，导入与更新文本；BM25、基于语料 SVD 的 LSA 和倒数排名融合；工作记忆及三类持久记忆 |
 | 工作流 | 添加算子、连接依赖、保存和载入图、JSON 导入导出、拓扑和输入类型检查、沿边传递证据 |
 | 旅行规划 | 一个 MCP 服务会话供景点、天气和住宿研究员使用；预算约束、地理近邻排程、来源和未知价格标记 |
@@ -64,7 +72,7 @@ flowchart LR
 - **可区分的训练对象**。训练实验更新本地小型 Transformer，开放模型用于规划、工具选择或写作。训练集、留出集、奖励函数、逐题轨迹和权重文件都可以检查。
 - **运行边界**。单用户回环服务，工作进程持有工作区独占租约，最多四个后台任务。旅行费用为估算，实时住房价格可能缺失。实时论文与城市信息依赖第三方公开服务。低代码远端运行器需要一个可达的服务地址。
 
-[课程能力与实现边界](docs/CURRICULUM.md) · [面试演示与设计追问](INTERVIEW.md) · [课程原文](https://datawhalechina.github.io/hello-agents/)
+[验收记录](docs/ACCEPTANCE.md) · [课程能力与实现边界](docs/CURRICULUM.md) · [面试演示与设计追问](INTERVIEW.md) · [课程原文](https://datawhalechina.github.io/hello-agents/)
 
 ## 验证
 
@@ -72,6 +80,7 @@ flowchart LR
 .venv/bin/python -m unittest discover -s tests -v
 .venv/bin/python strata.py eval
 node tests/browser.mjs --studio
+node tests/browser.mjs --replay
 node tests/browser.mjs
 ~~~
 

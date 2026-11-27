@@ -6,10 +6,10 @@
 | --- | --- | --- |
 | 1 · 智能体 | 感知问题、选择工具、接收观察、产生下一动作与终止状态 | 在 ReAct 轨迹中打开 tool.call、tool.result 和后续 model.result |
 | 2 · 发展脉络 | 以同一个问题比较符号规则、检索与模型驱动决策 | 同题分别选择本地策略和 OpenAI，比较动作和回答 |
-| 3 · 语言模型 | 指令、结构化输出、原生函数调用、高推理强度；训练器包含因果掩码、多头注意力与位置嵌入 | 查 model.py 的 Responses 请求与 training.py 的 Transformer，检查实际模型名和 token 用量 |
+| 3 · 语言模型 | 指令、结构化输出、原生函数调用、高推理强度；训练器包含因果掩码、多头注意力与位置嵌入 | 用训练检查点预测，查看第一层的因果注意力矩阵；核对 Responses 请求的模型名与 token 用量 |
 | 4 · 经典范式 | ReAct、Plan-and-Solve、Reflection 与直接回答 | 比较计划分解、工具往返与审稿修订事件 |
 | 5 · 低代码 | 可编辑的类型化 DAG；导出 n8n 工作流以及 Dify/Coze 可使用的 OpenAPI 定义 | 在协议中心下载文件；在工作流中连接节点并运行。外部商业平台的账户配置和部署独立进行 |
-| 6 · 多智能体框架 | LangGraph StateGraph 条件边与 AutoGen RoundRobinGroupChat，另有原生并发团队 | 用研究台策略菜单切换，打开 framework.completed 与角色消息 |
+| 6 · 多智能体框架 | LangGraph StateGraph 条件边、AutoGen RoundRobinGroupChat、AgentScope MsgHub 和 CAMEL RolePlaying 双角色交互 | 用研究台策略菜单切换，打开 framework.completed 与角色消息 |
 | 7 · 框架开发 | 可调用能力目录、模型适配器、工作区租约、任务协调器、SSE、持久化检查点 | 取消、恢复同一个研究 ID，观察 checkpoint.replay |
 | 8 · 记忆与检索 | 工作、情景、语义和程序记忆；切片、BM25、截断 SVD/LSA、倒数排名融合 | 导入独有词汇的文本，检索并打开包含该词的原文；更新同名资料后再查 |
 | 9 · 上下文 | 有长度预算的证据与记忆、来源多样性、父任务摘要、有界工具循环 | 查看 context.packed 中实际送入写作的 ID 和长度 |

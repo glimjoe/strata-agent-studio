@@ -38,6 +38,11 @@ def main(argv=None):
     p.add_argument("--state", type=Path, default=Path(__file__).resolve().parents[1] / ".strata",
                    help="本地状态目录（默认项目下的 .strata）")
     subs = p.add_subparsers(dest="cmd", required=True)
+    studio = subs.add_parser("studio", help="启动多智能体工作室")
+    studio.add_argument("--repo",default=str(Path(__file__).resolve().parents[1]))
+    studio.add_argument("--key-file",type=Path,default=Path(__file__).resolve().parents[1]/"key.property")
+    studio.add_argument("--port",type=int,default=8765)
+    studio.add_argument("--open",action="store_true")
     for name in ("demo", "serve"):
         sub = subs.add_parser(name, help="启动演示工作台" if name == "demo" else "为自己的仓库启动工作台")
         if name == "serve":
@@ -68,6 +73,15 @@ def main(argv=None):
     if args.cmd == "eval":
         return evaluation()
     store = Store(args.state)
+    if args.cmd == "studio":
+        from .studio.service import Service
+        repo=Repository(args.repo)
+        studio=Service(args.state,repo,args.key_file)
+        try:
+            serve(studio.db,repo,port=args.port,model=None,demo=False,launch=args.open,studio=studio)
+        finally:
+            studio.close()
+        return 0
     if args.cmd in ("demo", "serve"):
         demo = args.cmd == "demo"
         repo = Repository(demo_repo(args.state) if demo else args.repo)

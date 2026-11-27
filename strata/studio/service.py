@@ -1,0 +1,211 @@
+"""One durable coordinator per workspace. Workers publish replayable events."""
+
+import fcntl
+import hashlib
+import re
+import json
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from ..store import pack
+from .db import Database
+from .knowledge import Knowledge
+from .model import OpenAI
+from .tools import Registry
+from .research import Research, Cancelled, MODES
+from .town import Town
+from .workflow import DEFAULT, order
+
+
+class Service:
+    def __init__(self, state, repo, key_file=None, model=None):
+        suffix = hashlib.sha256(str(repo.path).encode()).hexdigest()[:12]
+        self.directory = Path(state) / "studio" / suffix
+        self.directory.mkdir(parents=True, exist_ok=True)
+        self.lease = (self.directory / "worker.lock").open("a")
+        try:
+            fcntl.flock(self.lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            self.lease.close()
+            raise ValueError(
+                "同一工作区已有 Studio 运行，请使用现有服务或另选 --state"
+            ) from None
+        self.db = Database(self.directory)
+        self.repo = repo
+        try:
+            remote = repo.git("remote", "get-url", "origin").decode().strip()
+        except ValueError:
+            remote = ""
+        match = re.fullmatch(
+            r"(?:https://github\.com/|git@github\.com:)([\w.-]+/[\w.-]+?)(?:\.git)?",
+            remote,
+        )
+        self.repository_url = "https://github.com/" + match[1] if match else None
+        self.model = model or OpenAI(key_file)
+        self.kb = Knowledge(self.db)
+        self.tools = Registry(self.db, self.kb, repo)
+        self.town = Town(self.db, self.model)
+        self.pool = ThreadPoolExecutor(max_workers=4)
+        self.protocol_lock = threading.RLock()
+        self.train_lock = threading.Lock()
+        with self.db.connect() as db:
+            db.execute(
+                "UPDATE studio_runs SET status='interrupted' WHERE status IN ('running','queued','cancelling')"
+            )
+        pinned = self.db.get("workspace", "index")
+        if not pinned or pinned.get("format") != 2 or pinned["sha"] != repo.head():
+            self.reindex()
+
+    def reindex(self):
+        return self.db.put("workspace", "index", self.kb.index_repo(self.repo))
+
+    def close(self):
+        self.pool.shutdown(wait=True)
+        self.lease.close()
+
+    def submit(self, req):
+        kind = req.get("kind", "research")
+        if kind not in ("research", "travel", "eval", "training"):
+            raise ValueError("未知任务类型")
+        backend = req.get("backend", "openai")
+        if backend not in ("openai", "local"):
+            raise ValueError("未知执行后端")
+        if backend == "openai" and kind != "training" and not self.model.key:
+            raise ValueError("模型未配置，可选择本地策略")
+        question = req.get(
+            "question",
+            {"travel": "制定行程", "training": "策略训练", "eval": "运行评测"}.get(
+                kind, ""
+            ),
+        )
+        if not isinstance(question, str) or not 0 < len(question.strip()) <= 1200:
+            raise ValueError("问题长度须为 1 到 1200 字")
+        mode = req.get("mode", "react")
+        budget = req.get("budget", 8500)
+        if mode not in MODES or type(budget) is not int or not 600 <= budget <= 18000:
+            raise ValueError("模式或上下文预算无效")
+        safe = {
+            k: req[k]
+            for k in (
+                "city",
+                "days",
+                "money",
+                "start",
+                "seed",
+                "context_id",
+                "a2a_agent",
+                "parent",
+                "profile",
+            )
+            if k in req
+        }
+        head = self.repo.head()
+        if self.db.get("workspace", "index")["sha"] != head:
+            self.db.put("workspace", "index", self.kb.index_repo(self.repo, head))
+        safe.update(
+            question=question,
+            mode=mode,
+            backend=backend,
+            budget=budget,
+            web=req.get("web") is True,
+            live_data=req.get("live_data") is True,
+            head=head,
+            scope="workspace",
+        )
+        if "parent" in safe:
+            old = self.db.run(safe["parent"])
+            if old["status"] != "completed":
+                raise ValueError("父任务尚未完成")
+            safe["parent_summary"] = (
+                old["result"].get("answer")
+                or json.dumps(old["result"], ensure_ascii=False)
+            )[:1400]
+        if mode == "workflow":
+            graph = req.get("graph", DEFAULT)
+            order(graph)
+            safe["graph"] = graph
+        rid = self.db.start_run(kind, safe)
+        self.pool.submit(self.work, rid)
+        return rid
+
+    def cancel(self, rid):
+        with self.db.connect() as db:
+            db.execute(
+                "UPDATE studio_runs SET status='cancelling' WHERE id=? AND status IN ('running','queued')",
+                (rid,),
+            )
+        return self.db.run(rid)
+
+    def resume(self, rid):
+        with self.db.connect() as db:
+            changed = db.execute(
+                "UPDATE studio_runs SET status='queued',error=NULL WHERE id=? AND status IN ('failed','interrupted','cancelled')",
+                (rid,),
+            ).rowcount
+        if changed:
+            self.pool.submit(self.work, rid)
+        return self.db.run(rid)
+
+    def work(self, rid):
+        row = self.db.run(rid)
+        req = row["request"]
+
+        def trace(role, action, data):
+            if self.db.run(rid)["status"] == "cancelling":
+                raise Cancelled()
+            self.db.trace(rid, role, action, data)
+
+        try:
+            with self.db.connect() as db:
+                ok = db.execute(
+                    "UPDATE studio_runs SET status='running' WHERE id=? AND status='queued'",
+                    (rid,),
+                ).rowcount
+            if not ok:
+                raise Cancelled()
+            if row["kind"] == "research":
+                result = Research(self, rid, req).execute()
+            elif row["kind"] == "travel":
+                from .travel import itinerary
+
+                result = itinerary(self, req, trace)
+            elif row["kind"] == "training":
+                from .training import train
+
+                seed = req.get("seed", 17)
+                if type(seed) is not int or not 0 <= seed < 100000:
+                    raise ValueError("种子须为 0 至 99999 的整数")
+                with self.train_lock:
+                    result = train(self.directory, rid, seed, trace)
+            else:
+                if req.get("profile") == "bfcl":
+                    if req["backend"] != "openai":
+                        raise ValueError("BFCL 模型评测需要 OpenAI 后端")
+                    from .benchmarks import bfcl
+
+                    result = bfcl(self, trace)
+                else:
+                    from .evaluation import evaluate
+
+                    result = evaluate(self, req, trace)
+            trace("调度器", "run.completed", {"kind": row["kind"]})
+            with self.db.connect() as db:
+                completed = db.execute(
+                    "UPDATE studio_runs SET status='completed',result=? WHERE id=? AND status='running'",
+                    (pack(result), rid),
+                ).rowcount
+            if not completed:
+                raise Cancelled()
+        except Exception as exc:
+            status = "cancelled" if isinstance(exc, Cancelled) else "failed"
+            reason = (str(exc) or type(exc).__name__)[:400]
+            self.db.trace(rid, "调度器", "run." + status, {"reason": reason})
+            with self.db.connect() as db:
+                db.execute(
+                    "UPDATE studio_runs SET status=?,error=? WHERE id=?",
+                    (status, reason, rid),
+                )
+        finally:
+            with self.db.wake:
+                self.db.wake.notify_all()

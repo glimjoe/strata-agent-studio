@@ -1,0 +1,5 @@
+numpy>=2,<3
+torch>=2.7,<3
+mcp>=1.12,<2
+langgraph>=1,<2
+autogen-agentchat==0.7.4

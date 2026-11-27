@@ -1,0 +1,165 @@
+import tempfile
+import time
+import unittest
+
+from strata.demo import demo_repo
+from strata.repository import Repository
+from strata.studio.knowledge import context_pack
+from strata.studio.model import OpenAI
+from strata.studio.protocols import discovery, rpc
+from strata.studio.service import Service
+from strata.studio.workflow import DEFAULT, order
+
+
+class StudioTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.repo = Repository(demo_repo(self.tmp.name))
+        self.s = Service(self.tmp.name, self.repo, model=OpenAI())
+        self.addCleanup(self.s.close)
+
+    def wait(self, rid):
+        for _ in range(600):
+            r = self.s.db.run(rid)
+            if r["status"] not in ("running", "queued", "cancelling"):
+                return r
+            time.sleep(0.05)
+        self.fail("任务没有结束")
+
+    def test_modes_share_trace_and_grounded_report(self):
+        for mode in ("simple", "react", "plan", "reflection", "team", "workflow"):
+            row = self.wait(
+                self.s.submit(
+                    {"question": "ReAct 与计划执行", "backend": "local", "mode": mode}
+                )
+            )
+            self.assertEqual(row["status"], "completed", row["error"])
+            res = row["result"]
+            self.assertTrue(res["citations"])
+            self.assertEqual(set(res["citations"]), {d["id"] for d in res["sources"]})
+            events = self.s.db.events_after(row["id"])
+            self.assertEqual(
+                [e["seq"] for e in events], list(range(1, len(events) + 1))
+            )
+            if mode == "team":
+                self.assertGreaterEqual(
+                    len({e["role"] for e in events if e["action"] == "message.sent"}), 4
+                )
+            if mode == "reflection":
+                self.assertIn("draft.revised", [e["action"] for e in events])
+        self.assertEqual(len(self.s.db.memories("workspace")), 6)
+
+    def test_workflow_types_and_cycle(self):
+        self.assertEqual(order(DEFAULT)[-1][1], "revise")
+        cyclic = dict(DEFAULT, edges=DEFAULT["edges"] + [["final", "plan"]])
+        for graph in [cyclic, {"nodes": [{"id": "x", "op": "write"}], "edges": []}]:
+            with self.assertRaises(ValueError):
+                order(graph)
+
+    def test_index_replace_and_context_bounds(self):
+        self.s.kb.upload("独立材料", "violet parcel calibration")
+        hit = self.s.kb.search("violet parcel")[0]
+        self.assertEqual(hit["title"], "独立材料")
+        self.s.kb.upload("独立材料", "green kettle")
+        self.assertNotIn(hit["id"], {d["id"] for d in self.s.kb.docs()})
+        self.assertTrue(self.s.db.get("workspace", "index")["files"] > 0)
+        pack = context_pack("test", self.s.kb.docs(), [], 700)
+        self.assertLessEqual(pack["used_chars"], 700)
+        self.assertFalse(any("key.property" == d["title"] for d in pack["sources"]))
+
+    def test_invalid_citations_fail(self):
+        class Fabricator:
+            key = True
+
+            def request(self, *args, **kwargs):
+                return (
+                    {
+                        "answer": "[Ddeadbeefdeadbee]",
+                        "citations": ["Ddeadbeefdeadbee"],
+                        "limitations": [],
+                    },
+                    [],
+                    {"input": 1, "output": 1},
+                )
+
+        self.s.model = Fabricator()
+        r = self.wait(
+            self.s.submit({"question": "ReAct", "backend": "openai", "mode": "simple"})
+        )
+        self.assertEqual(r["status"], "failed")
+        self.assertIn("引用", r["error"])
+
+    def test_protocol_identity_and_idempotent_task(self):
+        p = {
+            "message": {
+                "role": "user",
+                "messageId": "42",
+                "parts": [{"kind": "text", "text": "ReAct"}],
+            }
+        }
+        body = {"jsonrpc": "2.0", "id": 10, "method": "message/send", "params": p}
+        a = rpc(self.s, "research", body)["result"]
+        b = rpc(self.s, "research", body)["result"]
+        self.assertEqual(a["id"], b["id"])
+        self.assertEqual(a["status"]["state"], "completed")
+        self.assertTrue(a["artifacts"])
+        self.assertIn(
+            "error",
+            rpc(
+                self.s, "travel", dict(body, method="tasks/get", params={"id": a["id"]})
+            ),
+        )
+        self.assertEqual(len(discovery("http://localhost")["items"]), 2)
+
+    def test_town_memory_is_resident_scoped(self):
+        a = self.s.town.speak("lin", "谢谢，记住海风", "local")
+        b = self.s.town.speak("lin", "上次说了什么", "local")
+        c = self.s.town.speak("su", "上次说了什么", "local")
+        self.assertEqual(a["affinity"], 2)
+        self.assertIn("海风", b["text"])
+        self.assertFalse(c["recalled"])
+        for _ in range(15):
+            world = self.s.town.tick()
+        self.assertTrue(world["relations"])
+        self.assertEqual(world["tick"], 15)
+
+    def test_recovery_reuses_tool_observations(self):
+        class Broken:
+            key = True
+
+            def request(self, *a, **kw):
+                raise RuntimeError("model unavailable")
+
+        self.s.model = Broken()
+        r = self.wait(
+            self.s.submit({"backend": "openai", "mode": "simple", "question": "ReAct"})
+        )
+        self.assertEqual(r["status"], "failed")
+
+        class Recovered:
+            key = True
+
+            def request(self, instruction, data, **kw):
+                source = data["context"]["sources"][0]["id"]
+                return (
+                    {
+                        "answer": "证据 [" + source + "]",
+                        "citations": [source],
+                        "limitations": [],
+                    },
+                    [],
+                    {"input": 1, "output": 1},
+                )
+
+        self.s.model = Recovered()
+        self.s.resume(r["id"])
+        r = self.wait(r["id"])
+        self.assertEqual(r["status"], "completed")
+        self.assertIn(
+            "checkpoint.replay", [e["action"] for e in self.s.db.events_after(r["id"])]
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

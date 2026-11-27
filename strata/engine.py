@@ -1,4 +1,5 @@
 """One persisted decision per step. All reads use the pinned commit."""
+import re
 from datetime import datetime, timezone
 from uuid import uuid4
 
@@ -15,12 +16,14 @@ def event(tool, note, detail):
     return {"time": now(), "tool": tool, "note": note, "detail": detail}
 
 
-def start(store, repo, question, *, target=None, window=64, model=None):
+def start(store, repo, question, *, target=None, window=64, model=None, head=None):
     if not isinstance(question, str) or not question.strip() or len(question) > 1200:
         raise ValueError("请输入 1 到 1200 字的问题")
     if type(window) is not int or not 1 <= window <= 128:
         raise ValueError("历史窗口须为 1 到 128")
-    head = repo.head()
+    head = head or repo.head()
+    if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", head):
+        raise ValueError("调查起点须为完整 Git 提交 ID")
     probe = target_spec(target) if target is not None else None
     state = {"id": uuid4().hex, "repo": str(repo.path), "question": question.strip(),
              "head": head, "created": now(), "window": window, "model": model, "target": probe,

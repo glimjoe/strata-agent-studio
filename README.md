@@ -1,107 +1,91 @@
-# Strata 层迹
+# Strata Studio · 层迹智能体工作室
 
-给本地 Git 仓库一个问题，追踪一个 JSON 字段或一段文本在版本历史中的变化。Strata 会固定提交、定位观察目标、选择下一次读取的位置，并把结论连回变化前后的两个快照。每一步都可以暂停、重放和复核。
+在一个本地工作区运行研究团队、编排有类型依赖的工作流、检索仓库证据，并训练一个小型工具策略。每次研究都能打开原文、查看模型用量、按事件回放工具调用。项目自身的 Git 历史是默认研究对象。
 
-![一次真实执行的冷缓存调查，轨迹为 60 → 5 → 60 → 5](docs/workbench.png)
+![Strata Studio 研究台实机截图](docs/studio.png)
 
-## 三十秒启动
+## 启动
 
-环境为 macOS 或 Linux、Python 3.10+、Git 2.31+。本项目只依赖 Python 标准库和 Git。已实测 macOS、Python 3.13、Git 2.54、Chrome。演示会就地生成一个含 9 次提交的合成仓库和一份实际运行的调查。
+需要 Git、Python 3.11–3.13 和 curl。以下命令适用于 macOS 和 Linux。
 
-```sh
-python3 strata.py demo --open --port 0
-```
+~~~sh
+git clone https://github.com/glimjoe/strata-agent-studio.git
+cd strata-agent-studio
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements-studio.txt
+.venv/bin/python strata.py studio --open --port 0
+~~~
 
-在 Mac 上也可以双击 **启动演示.command**。终端会打印地址，按 Ctrl+C 关闭服务。工作台默认显示已完成的冷缓存案例。点击「恢复」查看回滚的 Git 对象，或点击「新建调查」从头观察 Agent 做决策。
+Mac 可在克隆后双击 **启动演示.command**。命令会打印本机工作台地址。运行状态、索引和训练检查点保存在被 Git 忽略的 .strata 目录。Windows 可在 WSL2 中使用以上命令。
 
-## 面试时可以当场验证什么
+使用 OpenAI 时，在项目根目录新建 key.property，写入自己的 API key，或设置 OPENAI_API_KEY 环境变量。密钥只由服务端读取。默认模型为 **gpt-6.1-terra**，推理强度为 **high**。研究台也支持离线检索与确定性策略，每条记录标出所用后端。浏览器始终连接本机服务。
 
-演示仓库的第二次提交提出了五秒缓存，第四次提交才真正改动配置。随后第六次提交回滚，第八次提交重新发布。工作台显示三个变化，九个快照都可检查。展开「查看复核命令」可用原生 Git 独立确认。这里的发布指演示仓库中的提交，线上运行值需要部署和运行时证据。
+## 五分钟体验
 
-| 变化 | 变化前 → 变化后 | 演示提交 |
-| --- | --- | --- |
-| 首次调低 | E3 → E4，60 → 5 | `ee28bdafe` |
-| 恢复初值 | E5 → E6，5 → 60 | `889c83504` |
-| 再次调低 | E7 → E8，60 → 5 | `867c7e112` |
+1. 在「研究台」选择 ReAct，提问“调用 commit_history，核对这个项目最近的提交”。查看原生工具调用、模型接收到的观察，以及报告中的来源 ID。
+2. 切换「多角色研究」。勾选「检索学术来源」，比较不同研究员的问题、返回的 DOI 和审稿后修改的内容。
+3. 在「工作流」删除草稿到审稿节点的边并保存，观察类型检查结果。恢复依赖后运行整张图，在轨迹里逐节点核对输入与产物。
+4. 在「旅行规划」生成两日行程，展开 MCP 握手与三次工具调用。到「赛博小镇」告诉居民一件事，再次对话查看召回记忆和好感度变化。
+5. 在「训练与评测」启动 SFT → GRPO，检查训练前后同一留出集的得分，再加载此次生成的检查点进行预测。可以用三道固定的公开 BFCL 样本实测 Terra 的原生工具选择。
 
-[三分钟演示、简历表述和架构追问](INTERVIEW.md)
+## 工作台
 
-## 换成自己的仓库
-
-```sh
-python3 strata.py serve --repo /path/to/repo --open --port 0
-```
-
-| 要追踪的内容 | 输入方法 |
+| 页面 | 可执行能力 |
 | --- | --- |
-| JSON 标量字段 | 提问中写字段名，例如“冷缓存的 `cold_ttl_seconds` 在哪次提交调低？” |
-| 精确 JSON 路径 | 在「指定观察目标」中输入 `config/cache.json#/cache/cold_ttl_seconds` |
-| 某段文本是否出现 | 输入 `src/reader.py::serve_stale()`，结果含首次命中的行号 |
-| HEAD 已删除的目标 | 直接指定历史文件路径。Agent 会在每个历史提交中按该路径读取 |
-| 同名字段 | 工作台列出候选，确认一个路径后继续 |
+| 研究台 | 直接回答、ReAct、Plan-and-Solve、Reflection、多角色团队、工作流、框架驱动研究；原生 Responses 工具回传、来源校验、取消与检查点恢复、追问、报告导出 |
+| 知识与记忆 | 索引提交快照，导入与更新文本；BM25、基于语料 SVD 的 LSA 和倒数排名融合；工作记忆及三类持久记忆 |
+| 工作流 | 添加算子、连接依赖、保存和载入图、JSON 导入导出、拓扑和输入类型检查、沿边传递证据 |
+| 旅行规划 | 一个 MCP 服务会话供景点、天气和住宿研究员使用；预算约束、地理近邻排程、来源和未知价格标记 |
+| 赛博小镇 | 地图、时钟、居民行动、相遇、关系、对话、角色隔离的情景召回及跨重启持久化 |
+| 训练与评测 | PyTorch 自回归小模型、监督微调、组内归一化奖励、裁剪策略更新和 KL 约束；Strata 评测、BFCL 样本、GAIA 格式本地评分、双向盲评 |
+| 协议中心 | 官方 MCP 客户端与服务端；A2A v0.3 JSON-RPC 任务与产物；ANP 本地服务登记和 JSON-LD 发现；n8n 工作流及 OpenAPI 工具定义 |
+| Git 调查台 | 第一父链、断点续跑、回滚检测、逐提交证据复核，[独立调查指南](docs/GIT_AGENT.md) |
 
-问题中也可用反引号包住完整目标。文本观察条件是 UTF-8 文件中的逐行、区分大小写的字面匹配。JSON 支持数组下标及指针转义 `~0`、`~1`。第一版按固定路径追踪，重命名前后的两个路径可分别调查。语义范围是已提交的仓库快照，部署状态、运行时调用和修改动机都需要额外证据。
+## 架构
 
-## 命令行与断点恢复
-
-```sh
-python3 strata.py ask '冷缓存的 cold_ttl_seconds 如何变化？' --demo --budget 4
-python3 strata.py resume <会话ID>
-python3 strata.py report <会话ID> --format md
-python3 strata.py report <会话ID> --format json
-python3 strata.py verify <会话ID>
-```
-
-第一条命令执行四步、打印会话 ID，然后退出。在新终端用这个 ID 继续即可。处于「待确认」的调查可使用 `resume <会话ID> --target '文件路径#/字段'`。Shell 中请用实际 ID 替换占位文字。报告包含问题、固定 HEAD、覆盖窗口、每个快照的证据和复核命令。JSON 报告还包含有序的决策事件。`verify` 绕过观察缓存，按保存的 SHA 和目标重新读取每条已观察证据，发现不一致时以非零状态退出。
-
-默认状态文件在项目的 `.strata/` 下，可通过全局参数改变存放位置，例如 `python3 strata.py --state /tmp/my-strata demo`。工作台仅监听本机回环地址。仓库读取使用 Git 对象数据库；演示仓库、事件和检查点写入状态目录。
-
-## 决策循环
-
-```mermaid
+~~~mermaid
 flowchart LR
-  Q[问题与固定 HEAD] --> R[解析目标]
-  R -->|唯一匹配| H[建立第一父链窗口]
-  R -->|多个或零个匹配| U[用户确认]
-  U --> H
-  H --> P[根据当前观察选择下一提交]
-  P --> G[读取 Git 树与 blob]
-  G --> S[原子保存观察与事件]
-  S -->|仍有空缺且预算允许| P
-  S -->|预算用尽| W[保存并等待恢复]
-  W --> P
-  S -->|窗口覆盖完成| E[生成带提交对的报告]
-```
+  UI[工作台] --> HTTP[本机 HTTP 与 SSE]
+  EXT[MCP / A2A / 低代码客户端] --> TOOLS[能力目录]
+  HTTP --> JOB[持久化任务协调器]
+  JOB --> R[研究循环与角色交接]
+  JOB --> L[训练 / 评测 / 行程]
+  R --> M[OpenAI Responses · Terra high]
+  R --> TOOLS
+  L --> TOOLS
+  TOOLS --> K[Git / 混合检索 / 记忆 / 公开数据]
+  R --> DB[(SQLite WAL · 检查点与事件)]
+  L --> DB
+  DB --> HTTP
+~~~
 
-| 实现 | 设计决定 |
-| --- | --- |
-| `strata/engine.py`、`planner.py` | 每一步只执行一个调查动作。先看两个端点，再优先缩小端点值有差异的区间；同值区间也会补齐，可识别中途回滚。 |
-| `strata/repository.py`、`probes.py` | 仓库读取采用固定 Git 命令。相同目标的相同 blob 在本次调查中复用观察结果。在冷缓存案例的采样阶段，9 个快照对应 3 次新观察与 6 次复用。 |
-| `strata/store.py` | SQLite WAL 存储当前状态和追加事件。带预期版本的条件更新与事件插入同事务提交。并发重试同一步可重复读取对象，持久化的状态只推进一次。 |
-| `strata/report.py` | 只在相邻、均可判读的快照间登记变化；无法解析的快照切断证据链。字段缺失、JSON null、布尔值和数值有独立语义。 |
-| `strata/server.py`、`strata/cli.py` | Web 和 CLI 调用同一状态机。浏览器的单步、连续运行、暂停和刷新恢复都对应真实持久化状态。 |
+- **可复核的报告**。工具返回带稳定 ID 的证据块。写作与审稿只使用上下文预算内的资料。服务端检查正文引用与列表是否一致，以及 ID 是否存在；引用存在仍需读者判断来源是否支持每项陈述。
+- **可恢复的外部调用**。已完成的工具与模型步骤会缓存可重放结果。中断后按任务 ID 恢复。一次远程请求已经计费且进程在本地落盘前退出时，该请求可能重做。
+- **可区分的训练对象**。训练实验更新本地小型 Transformer，开放模型用于规划、工具选择或写作。训练集、留出集、奖励函数、逐题轨迹和权重文件都可以检查。
+- **运行边界**。单用户回环服务，工作进程持有工作区独占租约，最多四个后台任务。旅行费用为估算，实时住房价格可能缺失。实时论文与城市信息依赖第三方公开服务。低代码远端运行器需要一个可达的服务地址。
 
-默认窗口为最近 64 个第一父链提交，最多 128 个。合并提交表示主线引入变化的时刻。窗口截断、浅克隆、超大文件、无效 JSON 等情况会在报告里体现。每个普通文件最多读取 128 KiB。单次 Git 命令限时 5 秒。自动发现从固定 HEAD 的前 512 个路径中尝试最多 24 个 JSON 文件，最多返回 128 个标量候选；直接指定目标不依赖发现目录。
-
-## 可选的本机模型
-
-```sh
-python3 strata.py demo --model <本机已安装的Ollama模型> --open --port 0
-```
-
-常规路径由可重复执行的策略作决策。开启模型后，遇到没有唯一匹配的自然语言问题，Agent 将问题和候选字段发给 `127.0.0.1:11434`。模型可建议一个候选，用户确认后才开始采样。适配器只接受范围内的整数索引；超时或格式错误时仍可手动选择。该适配器已做模拟响应和连接失败测试，交付环境未做真实模型推理验收。协议见 [Ollama Structured Outputs](https://docs.ollama.com/capabilities/structured-outputs)。
+[课程能力与实现边界](docs/CURRICULUM.md) · [面试演示与设计追问](INTERVIEW.md) · [课程原文](https://datawhalechina.github.io/hello-agents/)
 
 ## 验证
 
-```sh
-python3 strata.py eval
-python3 -m unittest discover -s tests -v
-```
-
-`eval` 对照预先定义的提交位置和旧值、新值，覆盖冷缓存回滚、热缓存变化、代码文本出现、目标始终缺失四个案例，并重新读取所有快照。回归测试另行覆盖主线合并、未知快照、同名字段、并发重试、调查期间 HEAD 移动、未提交的工作区修改，以及通过多个独立 CLI 进程调查一个配送费仓库。
-
-浏览器验收可用 Node.js 22+ 和 Chrome 复跑。脚本会创建临时配置和仓库，检查新建调查、暂停、单步、刷新恢复、确认歧义字段、报告下载和移动宽度。可通过 `CHROME_BIN` 指定 Chrome 路径。
-
-```sh
+~~~sh
+.venv/bin/python -m unittest discover -s tests -v
+.venv/bin/python strata.py eval
+node tests/browser.mjs --studio
 node tests/browser.mjs
-```
+~~~
+
+浏览器验收需要 Node.js 22+ 和 Chrome，可用 CHROME_BIN 指定路径。Studio 验收使用独立临时目录与本地策略；真实模型的评测由用户在工作台启动，费用计入用户配置的 OpenAI 项目。BFCL 运行时下载固定版本的公开样本，GAIA 的参考答案和预测仅在本机评分。
+
+## 外部协议入口
+
+启动 Studio 后，用终端打印的主机与端口替换 BASE。MCP 也可作为独立 stdio 服务使用。
+
+~~~sh
+.venv/bin/python -m strata.studio.mcp_server --repo . --state .strata/mcp
+curl "$BASE/.well-known/agent-card.json"
+curl "$BASE/.well-known/agent-descriptions"
+curl -H 'Content-Type: application/json' -d '{"question":"解释 ReAct","backend":"local"}' "$BASE/integrations/research"
+~~~
+
+课程是设计参考，本项目使用独立实现和自建演示数据。外部 SDK、数据集和服务各自遵循其上游条款。

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Strata Studio · 智能体工作室</title>
+    <link rel="stylesheet" href="/studio.css" />
+    <script src="/studio.js" defer></script>
+  </head>
+  <body>
+    <div class="layout">
+      <aside class="rail">
+        <a class="brand" href="/"
+          ><i class="brandmark" aria-hidden="true"><b></b><b></b><b></b></i
+          ><span>Strata <em>Studio</em></span></a
+        >
+        <div class="rail-body">
+          <div class="navlabel">工作空间</div>
+          <nav id="nav" aria-label="主导航"></nav>
+        </div>
+        <div class="rail-foot">
+          <span class="light"></span>本地工作区<a href="/git">Git 调查台 ↗</a>
+        </div>
+      </aside>
+      <div class="main">
+        <header class="bar">
+          <div>
+            <span class="bar-dot"></span><b id="reponame">工作区</b><i>/</i
+            ><span id="breadcrumb">研究台</span>
+          </div>
+          <span id="backendStatus" class="topstatus"></span>
+        </header>
+        <main id="main">
+          <div id="error" role="alert" hidden></div>
+          <div id="view" aria-live="polite"></div>
+        </main>
+      </div>
+    </div>
+    <dialog id="details">
+      <div class="dialoghead">
+        <h2 id="detailTitle">详情</h2>
+        <button id="close" aria-label="关闭">×</button>
+      </div>
+      <div id="detailBody"></div>
+    </dialog>
+    <noscript>前端需要 JavaScript，可通过命令行使用 Git 调查功能。</noscript>
+  </body>
+</html>

@@ -17,7 +17,7 @@ ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascri
           "/style.css": ("style.css", "text/css")}
 
 
-def serve(store, repo, *, port, model, demo, launch=False):
+def serve(store, repo, *, port, model, demo, launch=False, studio=None):
     class Handler(BaseHTTPRequestHandler):
         def reply(self, status, body, media="application/json", filename=None):
             if media == "application/json":
@@ -54,13 +54,17 @@ def serve(store, repo, *, port, model, demo, launch=False):
                     if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
                         return self.reply(415, {"error": "请求需为 JSON"})
                     length = int(self.headers.get("Content-Length", "0"))
-                    if not 1 <= length <= 16384:
+                    if not 1 <= length <= (65536 if studio else 16384):
                         return self.reply(413, {"error": "请求长度不合法"})
                     data = json.loads(self.rfile.read(length))
                     if not isinstance(data, dict):
                         raise ValueError("请求必须是对象")
                 else:
                     data = {}
+                if studio:
+                    from .studio.http import handle
+                    if handle(self,studio,path,mutating,data):
+                        return
                 if not mutating and path in ASSETS:
                     name, media = ASSETS[path]
                     return self.reply(200, (STATIC / name).read_bytes(), media)
@@ -89,6 +93,8 @@ def serve(store, repo, *, port, model, demo, launch=False):
                 else:
                     raise KeyError()
                 self.reply(200, present(store, state))
+            except (BrokenPipeError,ConnectionResetError):
+                return
             except KeyError:
                 self.reply(404, {"error": "调查或路径不存在"})
             except (TypeError, ValueError, OSError) as exc:

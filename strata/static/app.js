@@ -246,6 +246,8 @@ $("form").onsubmit=async e=>{
 };
 (async()=>{
   await refreshWorkspace();
-  if(workspace.recent.length) await openRun(workspace.recent[0].id);
+  const linked = new URLSearchParams(location.search).get("run");
+  if(linked && /^[0-9a-f]{32}$/.test(linked)) await openRun(linked);
+  else if(workspace.recent.length) await openRun(workspace.recent[0].id);
   else $("empty").hidden=false;
 })().catch(showError);

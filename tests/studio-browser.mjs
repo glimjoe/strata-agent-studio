@@ -1,0 +1,105 @@
+// Runs inside the shared headless Chrome harness in browser.mjs.
+import assert from "node:assert/strict";
+import { writeFile } from "node:fs/promises";
+export async function studioBrowser({
+  send,
+  evaluate,
+  waitPage,
+  click,
+  errors,
+}) {
+  const byText = (t) =>
+    evaluate(
+      "Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()===" +
+        JSON.stringify(t) +
+        ").click()",
+    );
+  const pageText = (t) =>
+    waitPage(
+      "document.querySelector('#view').textContent.includes(" +
+        JSON.stringify(t) +
+        ")",
+    );
+  const nav = async (key, title) => {
+    await evaluate("location.hash=" + JSON.stringify(key));
+    await pageText(title);
+  };
+  await waitPage("!!document.querySelector('#startResearch')");
+  await evaluate(
+    "document.querySelector('#question').value='ReAct 与仓库提交证据'",
+  );
+  await evaluate("document.querySelector('#mode').value='team'");
+  await click("#startResearch");
+  await pageText("任务完成");
+  await pageText("引用来源");
+  assert.ok(
+    await evaluate("document.querySelector('.trace').children.length>=10"),
+  );
+  await byText("返回研究台");
+  await waitPage("!!document.querySelector('#startResearch')");
+  if (process.argv[3]) {
+    const frame = await send("Page.captureScreenshot", {
+      format: "png",
+      fromSurface: true,
+    });
+    await writeFile(process.argv[3], Buffer.from(frame.data, "base64"));
+  }
+  await nav("workflow", "流程定义");
+  await byText("运行工作流");
+  await pageText("任务完成");
+  await pageText("节点完成");
+  await nav("knowledge", "混合检索");
+  await byText("导入文本");
+  await evaluate(
+    "document.querySelector('#view input').value='Browser evidence';document.querySelector('#view textarea').value='browser proof fixture archive'",
+  );
+  await byText("切分并索引");
+  await pageText("混合检索");
+  await evaluate(
+    "document.querySelector('#view input').value='fixture archive'",
+  );
+  await byText("检索");
+  await pageText("Browser evidence");
+  await nav("travel", "行程约束");
+  await byText("规划行程 →");
+  await pageText("生成行程");
+  await pageText("天气与住宿来源");
+  await nav("town", "居民对话");
+  await click("#tickTown");
+  await pageText("时刻 1");
+  await evaluate(
+    "document.querySelector('#view textarea').value='谢谢，记住蓝色风筝'",
+  );
+  await byText("发送");
+  await waitPage("document.querySelector('#details').open");
+  await click("#close");
+  await pageText("蓝色风筝");
+  await nav("labs", "策略训练");
+  await byText("启动评测");
+  await pageText("8 / 8 通过");
+  await nav("labs", "策略训练");
+  await byText("运行 SFT → GRPO");
+  await pageText("加载检查点预测");
+  await byText("预测动作");
+  await waitPage("document.querySelector('#details').open");
+  await click("#close");
+  await nav("protocol", "协议中心");
+  await byText("连接并调用");
+  await pageText("strata://workspace");
+  await byText("发送研究任务");
+  await pageText("artifacts");
+  await byText("发现服务");
+  await pageText("CollectionPage");
+  await nav("research", "发起一项研究");
+  await send("Emulation.setDeviceMetricsOverride", {
+    width: 390,
+    height: 844,
+    deviceScaleFactor: 1,
+    mobile: true,
+  });
+  assert.equal(await evaluate("document.documentElement.scrollWidth"), 390);
+  assert.deepEqual(errors, []);
+  console.log(
+    "PASS Studio: research, trace, workflow, knowledge, travel MCP, town, eval, checkpoint prediction, protocols, mobile layout",
+  );
+}

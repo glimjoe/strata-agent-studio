@@ -16,7 +16,8 @@ def event(tool, note, detail):
     return {"time": now(), "tool": tool, "note": note, "detail": detail}
 
 
-def start(store, repo, question, *, target=None, window=64, model=None, head=None):
+def start(store, repo, question, *, target=None, window=64, model=None, head=None,
+          repository_id=None, branch=None):
     if not isinstance(question, str) or not question.strip() or len(question) > 1200:
         raise ValueError("请输入 1 到 1200 字的问题")
     if type(window) is not int or not 1 <= window <= 128:
@@ -29,6 +30,8 @@ def start(store, repo, question, *, target=None, window=64, model=None, head=Non
              "head": head, "created": now(), "window": window, "model": model, "target": probe,
              "status": "planning" if probe else "locating", "version": 0, "commits": [],
              "observations": {}, "truncated": None, "choices": [], "suggestion": None}
+    if repository_id is not None:
+        state.update(repository_id=repository_id, branch=branch)
     store.create(state, event("git.pin", "固定调查起点", f"HEAD {head}"))
     return state
 

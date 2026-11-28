@@ -7,6 +7,7 @@ from .workflow import DEFAULT, order
 
 def evaluate(service, req, trace):
     rows = []
+    head = req["head"]
 
     def case(name, suite, expected, fn):
         t = time.perf_counter()
@@ -42,7 +43,7 @@ def evaluate(service, req, trace):
             service.tools.call(
                 "search_sources",
                 {"term": "wrong"},
-                head=service.repo.head(),
+                head=head,
                 scope="workspace",
             )
         except ValueError:
@@ -52,7 +53,7 @@ def evaluate(service, req, trace):
     case("非法工具参数被拒绝", "tool-use", "rejected", illegal)
 
     def hit(query, title):
-        return any(title in r["title"] for r in service.kb.search(query, 5))
+        return any(title in r["title"] for r in service.kb.search(query, 5, head=head))
 
     for q, title in [
         ("ReAct 与计划执行", "ReAct"),
@@ -62,7 +63,7 @@ def evaluate(service, req, trace):
         case(q, "retrieval@5", True, lambda q=q, title=title: hit(q, title))
 
     def bounded():
-        out = context_pack("调查", service.kb.search("Agent"), [], 900)
+        out = context_pack("调查", service.kb.search("Agent", head=head), [], 900)
         return out["used_chars"] <= 900 and bool(out["sources"])
 
     case("上下文有来源且满足预算", "context", True, bounded)
@@ -71,9 +72,9 @@ def evaluate(service, req, trace):
         "grounding",
         True,
         lambda: (
-            service.repo.head()
+            head
             in service.tools.call(
-                "commit_history", {}, head=service.repo.head(), scope="workspace"
+                "commit_history", {}, head=head, scope="workspace"
             )[0]["body"]
         ),
     )

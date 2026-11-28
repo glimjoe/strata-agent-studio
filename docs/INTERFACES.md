@@ -2,6 +2,22 @@
 
 先按[开发指南](DEVELOPMENT.md)启动 Studio。以下路径均相对于终端打印的地址，示例请求显式选择本地策略。服务绑定 `127.0.0.1`，接受实际端口对应的 `localhost` 或 `127.0.0.1` Host；浏览器写请求需同源。POST 请求体为 JSON 对象，Studio 模式上限 65,536 字节。无参数 POST 也传 `{}`。[HTTP 边界](../strata/server.py) · [Studio 路由](../strata/studio/http.py)
 
+## 仓库目录与请求作用域
+
+目录管理使用全局 `/studio/api/repositories`。已拉取成功的仓库在自己的 `/w/<仓库ID>/…` 路径下提供 Studio、Git 调查、SSE、下载与协议入口。下面的研究示例默认作用于启动仓库；访问其他仓库时，将 `BASE` 设置为 `http://127.0.0.1:端口/w/仓库ID`，其余路径保持不变。
+
+| 方法与路径 | 用途 |
+| --- | --- |
+| GET `/studio/api/repositories` | 列出仓库、连接或拉取状态及已发布的分支/SHA/代码目录；不返回 PAT |
+| POST `/studio/api/repositories` | 添加 `provider,url`，GitLab 另传 `pat`；HTTP PAT 另需 `allow_http:true` |
+| GET `/studio/api/repositories/{id}/branches` | 从远端获取可选择的分支 |
+| POST `/studio/api/repositories/{id}/checkout` | 传 `branch`，异步拉取或更新，HTTP 202；通过目录列表读取操作状态 |
+| POST `/studio/api/repositories/{id}/pat` | 传新 `pat` 替换凭据；已有值不回显 |
+
+仓库选择由请求地址确定，不修改全局活动仓库。无前缀旧入口始终绑定本进程启动仓库；显式未知仓库不回退。其他仓库的任务 ID 不能在当前作用域读取、取消、恢复、订阅或导出。A2A、ANP、OpenAPI、n8n 和集成调用使用相同仓库前缀，发现文档中的调用与结果链接也保留此前缀。
+
+新任务由服务写入仓库身份、分支与固定提交，不接受客户端用这些字段更换执行空间。旧任务没有记录分支时保持未知。完整配置与凭据边界见[仓库管理](REPOSITORIES.md)。
+
 ## 一次可复跑的研究
 
 在同一终端执行。将 BASE 的端口改为实际值。任务初次提交返回 HTTP 202；流中的 `trace` 为逐步事件，`done` 会给出终态。

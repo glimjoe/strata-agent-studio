@@ -102,6 +102,8 @@ class Research:
                     head=self.request["head"],
                     scope=self.scope,
                     web=self.request["web"],
+                    repository_id=self.request.get("repository_id"),
+                    branch=self.request.get("branch"),
                 ),
             )
         except (ValueError, OSError) as exc:

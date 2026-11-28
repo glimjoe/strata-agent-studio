@@ -74,13 +74,13 @@ def main(argv=None):
         return evaluation()
     store = Store(args.state)
     if args.cmd == "studio":
-        from .studio.service import Service
+        from .studio.workspaces import Workspaces
         repo=Repository(args.repo)
-        studio=Service(args.state,repo,args.key_file)
+        workspaces=Workspaces(args.state,repo,args.key_file,deployment_root=Path(__file__).resolve().parents[1])
         try:
-            serve(studio.db,repo,port=args.port,model=None,demo=False,launch=args.open,studio=studio)
+            serve(store,repo,port=args.port,model=None,demo=False,launch=args.open,workspaces=workspaces)
         finally:
-            studio.close()
+            workspaces.close()
         return 0
     if args.cmd in ("demo", "serve"):
         demo = args.cmd == "demo"

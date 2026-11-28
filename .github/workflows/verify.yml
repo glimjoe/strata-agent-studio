@@ -48,4 +48,5 @@ jobs:
           CHROME_BIN: /usr/bin/google-chrome
         run: |
           node tests/browser.mjs --studio
+          node tests/browser.mjs --repositories
           node tests/browser.mjs

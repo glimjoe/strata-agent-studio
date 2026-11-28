@@ -455,6 +455,38 @@ label.field {
 .field select {
   width: 100%;
 }
+.repo-layout {
+  align-items: start;
+}
+.repo-layout [hidden] {
+  display: none;
+}
+.repo-list {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.repo-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.repo-name input,
+.repo-layout input[type="checkbox"] {
+  width: auto;
+  accent-color: var(--olive);
+}
+.repo-layout input[type="checkbox"] {
+  margin-left: 9px;
+}
+.repo-name h2 {
+  margin: 0;
+}
+.repo-ref,
+.repo-path,
+.repo-entry .help {
+  overflow-wrap: anywhere;
+}
 .table {
   overflow: hidden;
 }

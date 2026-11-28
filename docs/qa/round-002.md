@@ -1,6 +1,6 @@
 # 第二轮工程评审与改进需求
 
-日期：2026-11-28（Asia/Shanghai）。状态：五份评审与独立审核完成，准备实现采纳项。
+日期：2026-11-28（Asia/Shanghai）。状态：本轮完成，三项采纳需求通过独立验收。
 
 ## 范围与完成条件
 
@@ -10,8 +10,8 @@
 | --- | --- | --- |
 | Frame | 固定基线、五个隔离实例及报告路径 | 完成 |
 | Fan out | 五种视角各有操作、证据、候选与覆盖缺口 | 完成，五份报告齐备 |
-| Aggregate | Terra 审核，Sol 实现采纳项，新的 Terra 验收 | 审核完成，实现待执行 |
-| Report | Issue、改动、适用检查与文档完整关联 | 待执行 |
+| Aggregate | Terra 审核，Sol 实现采纳项，新的 Terra 验收 | 完成，三项独立 PASS |
+| Report | Issue、改动、适用检查与文档完整关联 | 完成，改动、检查及决策可追溯 |
 
 每位最多提出两个证据充分的候选需求，不设最低数量。需求与缺陷分别归类。候选写明现有操作、障碍与证据、改进收益、最小范围、验收标准及不应实施的条件。已有能力先核实，重复项补到原 Issue。
 
@@ -25,8 +25,8 @@
 | 评测可信度 | gpt-6-luna / high | /root/r2_luna_evaluation | ISSUES，#9 训练逐题对照候选 |
 | 开发接手与复现 | gpt-6-luna / high | /root/r2_luna_handoff | PASS，无新增候选 |
 | 需求审核 | gpt-6.1-terra / high | /root/r2_terra_triage | 完成，采纳 #6、#8、#9 |
-| 实现 | gpt-6.2-sol / high | 待分派 | 待执行 |
-| 独立验收 | gpt-6.1-terra / high | 待分派 | 待执行 |
+| 实现 | gpt-6.2-sol / high | /root/r2_sol_implementation | 完成，67ef3ab |
+| 独立验收 | gpt-6.1-terra / high | /root/r2_terra_acceptance | 完成，67ef3ab 的 #6、#8、#9 PASS |
 
 模型参数由工具显式请求，工具未提供服务端模型标识时不声称核实底层模型。主代理加三个子代理的容量要求 Luna 按三加二分批。两位 Terra 使用不同新上下文。所有角色不再创建子代理。
 
@@ -42,11 +42,36 @@
 
 | 候选 | 来源 | 审核类别与结论 |
 | --- | --- | --- |
-| [#6 策略与后端执行说明](https://github.com/glimjoe/strata-agent-studio/issues/6) | Agent 技术设计 | 文档需求，P2 收窄采纳 |
+| [#6 策略与后端执行说明](https://github.com/glimjoe/strata-agent-studio/issues/6) | Agent 技术设计 | 文档需求，P2 收窄采纳并独立 PASS |
 | [#7 本地提交历史呈现](https://github.com/glimjoe/strata-agent-studio/issues/7) | 首次阅读与功能入口 | 呈现增强需求，P3 延后；未确认缺陷 |
-| [#8 恢复尝试边界](https://github.com/glimjoe/strata-agent-studio/issues/8) | 后端可靠性 | 工程可诊断性需求，P1 收窄采纳 |
-| [#9 训练阶段逐题对照](https://github.com/glimjoe/strata-agent-studio/issues/9) | 评测可信度 | 功能需求，P2 采纳；主代理查重后代交 |
+| [#8 恢复尝试边界](https://github.com/glimjoe/strata-agent-studio/issues/8) | 后端可靠性 | 工程可诊断性需求，P1 收窄采纳并独立 PASS |
+| [#9 训练阶段逐题对照](https://github.com/glimjoe/strata-agent-studio/issues/9) | 评测可信度 | 功能需求，P2 采纳并独立 PASS；主代理查重后代交 |
 
 五份报告：[首次阅读](round-002-clarity.md)、[技术设计](round-002-agent-design.md)、[可靠性](round-002-reliability.md)、[评测](round-002-evaluation.md)、[开发接手](round-002-handoff.md)。开发接手视角没有新增候选，已注明预装环境不等于干净安装验证。候选数量不作为评审通过条件。
 
 [Terra 审核报告](round-002-triage.md) 给出逐项证据、范围与验收标准。Sol 只实现 #8、#9 和 #6 文档，不改 #7；后续新的 Terra 针对确切实现提交独立验收。四项均已在对应 Issue 留下审核结论。五位评审服务已关闭，原始证据保留；独立审核实例另行隔离。
+
+评审与审核报告固定为交接提交 `13db0a5b1c6bcae646984a343b51f5bfdfb44c54`，应用代码与评审基线相同。主代理修正文档相对链接及空白门禁发现的格式问题，没有改变候选原始观察。Sol 在同一隔离分支串行拥有应用和测试写入，主代理只更新本汇总。
+
+实现提交 `67ef3abaec81e1c6b9b20b497c8ff7abd60c543d` 包含 #8 的原子恢复事件、#9 的同题三阶段界面和 #6 的执行说明。[实现记录](round-002-implementation.md) 关联基线缺口、通过检查、两篇功能决策笔记及已知验证边界。实现者已运行 Studio Python 11 项、研究扩展 7 项、完整 Studio 浏览器及笔记检查；完整套件和原始路径由新的 Terra 独立补验。
+
+## 独立验收和最终交付
+
+[独立验收报告](round-002-acceptance.md) 确认三项均 PASS。真实训练任务取消后沿用原 ID、输入与 HEAD，持久轨迹依次记录取消、恢复开始、训练指标和完成；并发恢复、锁前取消及研究检查点命中由受控回归覆盖。逐题界面与同次持久结果对应，错序与缺失数据由受控响应覆盖，390px 选题和关闭可用。十模式文档对照源码，不当作在线模型验证。
+
+| 检查 | 结果及边界 |
+| --- | --- |
+| unittest | 35 项、0 跳过，四个真实 SDK 执行 |
+| Git eval | 4/4 |
+| Studio 浏览器 | 干净环境复跑通过；首次 12 秒启动等待超时原因未定，原始日志保留 |
+| Git／回放浏览器 | 通过 |
+| A2A／MCP、三个环境 pip check | 通过 |
+| 笔记／差异 | 最终通过；差异脚本首次受末行 CR 影响，直接复跑通过 |
+
+首次 Studio 超时不能归因于 Python 路径回车：原 export 字节没有 CR。复跑成功也不能解释首次超时。三项需求的原始路径、测试替身、源码核对及未覆盖范围在验收报告分开记录；真实 OpenAI、实时旅行、自然崩溃恢复及干净机安装未覆盖。
+
+本轮最终形成四个改进需求候选，三个采纳且交付，其中两个涉及功能或运行行为、一个为文档；一个呈现增强延后。没有把四个候选都算成已确认 bug。完整决定见 [五视角评审方法](../../.agents/notes/implemented/testing/2026-11-28-perspective-led-requirement-review.md)。
+
+全部专属评审、审核和验收服务已按 PID、工作目录及状态参数核实后关闭，原始合成证据保留。日常服务从 PID 48177 重启至 66563，启动时无活动任务，加载 67ef3ab，配置状态正常、索引格式 3，前端包含恢复和逐题对照入口；未发起在线模型请求。收据位于忽略目录 `.strata/qa/round-002/restart-66563.json`。本地分支未推送、未合并，Issue 不自动关闭。
+
+主代理收尾复验：127 处本地文档链接的目标存在，11 篇决策笔记的树、格式与归档校验通过；应用和测试相对验收提交无额外改动，差异无空白错误。最终收尾仅变更工程记录和方法笔记。

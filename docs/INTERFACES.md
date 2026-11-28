@@ -69,7 +69,7 @@ Git 调查另用 `/git` 与 `/api/…`。它的会话 ID、乐观版本号和 `c
 
 ## MCP、A2A 与低代码消费者
 
-**MCP。** 协议客户端启动 Python 子进程，通过 stdin/stdout 通信。自建客户端需传绝对解释器、仓库及状态目录，并将工作目录设为 Studio 代码根目录。命令中的 `--state` 指 MCP 直接使用的数据库目录；需要共用 Studio 资料时传 Studio 的十二位工作区目录。内置 probe 自动使用当前工作区并完成初始化、工具/资源/提示列表和一次 commit_history 调用。
+**MCP。** 协议客户端启动 Python 子进程，通过 stdin/stdout 通信。自建客户端需传绝对解释器、仓库及状态目录，并将工作目录设为 Studio 代码根目录。命令中的 `--state` 指 MCP 直接使用的数据库目录；需要共用 Studio 资料时传该仓库的 Studio 子目录，本地仓库为十二位路径哈希，受管仓库为稳定仓库 ID。受管仓库的 `--repo` 使用固定的 `objects.git`，并传入任务保存的 `--head`；可附加 `--repository-id` 和 `--branch`，不能用裸库默认 HEAD 推测选择的分支。内置 probe 自动使用当前工作区和已发布 SHA，完成初始化、工具/资源/提示列表和一次 commit_history 调用。
 
 `POST /studio/api/mcp-probe` 从打开 stdio 到工具返回共用 20 秒截止时间。超时后先清理子进程，再返回 HTTP 504 和带重试提示的 `error`。Linux 上，MCP SDK 1.30.0 在关闭 stdin 后最多等待 2 秒，再给 SIGTERM 2 秒的退出时间，必要时发送 SIGKILL 并回收。提前断开 HTTP 连接也会执行这套截止和清理流程。
 

@@ -13,3 +13,4 @@ node_modules/
 *.key
 
 .strata-envs
+.agents/skills/

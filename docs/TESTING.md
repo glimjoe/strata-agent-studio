@@ -88,6 +88,8 @@ git diff --check
 
 ## 发现问题与记录证据
 
+针对 MCP 等待可使用标准库诊断入口 `scripts/diagnose_mcp.py`，在独立合成工作区运行顺序及有界并发请求，校验完整工具结果、记录逐次错误／耗时并检查专属子进程。传入的 `--state` 须是 MCP 实际数据库目录；错误目录的空进程统计无证明力。命令、样本与边界见 [#5 补充排查](qa/mcp-issue-005-followup.md)，受控无响应与默认 20 秒截止的真实 HTTP／stdio 验收见 [独立验收](qa/mcp-issue-005-acceptance.md)。
+
 先核实输入、环境、当前提交以及是否已有同题 issue。提交问题时保留最小复现、预期／实际、错误或结构化输出、受影响路径和建议验收条件。用合成资料代替个人数据库、真实密钥及私人对话。
 
 `test_studio.py` 检查 1800／1801 字符边界、长短行混合、重复片段 ID 和尾部词检索，并使用合成 Git 提交验证行号及同一提交的旧索引升级。[长行回归](https://github.com/glimjoe/strata-agent-studio/issues/1)

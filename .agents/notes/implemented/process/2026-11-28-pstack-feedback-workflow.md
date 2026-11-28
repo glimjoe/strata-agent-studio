@@ -68,4 +68,4 @@ Issue 已验收与远端交付分别记录。没有推送、开 PR、合并或�
 
 [首轮总报告](../../../../docs/qa/round-001.md) 关联五份 Luna 报告、Terra 审核、Sol 实现和独立 Terra 验收。[总跟踪 #3](https://github.com/glimjoe/strata-agent-studio/issues/3) 记录配置与交付。
 
-独立验收在 `4ef4947` 完成两项原始复现和 UI 边界，完整 unittest 32 项、0 跳过，四个真实框架均执行；Git eval 4/4，Studio／Git／回放浏览器、独立 A2A、MCP 及三个 pip check 均通过。#5 保持 needs-evidence／deferred，本次成功不表示修复了原始观测。57 技能上游审计通过；流程笔记转换后继续执行笔记和差异门禁。
+独立验收在 `4ef4947` 完成两项原始复现和 UI 边界，完整 unittest 32 项、0 跳过，四个真实框架均执行；Git eval 4/4，Studio／Git／回放浏览器、独立 A2A、MCP 及三个 pip check 均通过。首轮结束时 #5 为 needs-evidence／deferred，单次成功不表示修复了原始观测；后续调查及收窄修复见 [有界 MCP 探测](../bug-fix/2026-11-28-bounded-mcp-probe.md) 和 [诊断测试](../testing/2026-11-28-mcp-probe-diagnostics.md)。57 技能上游审计通过；流程笔记转换后继续执行笔记和差异门禁。

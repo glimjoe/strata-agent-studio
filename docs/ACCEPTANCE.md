@@ -59,3 +59,13 @@ wsl -d Ubuntu-24.04 -- python3 /mnt/d/knowledgeBase/strada/.strata/setup/start-s
 该辅助脚本属于本机运行材料。它在进程环境中使用已验证的宿主机代理，并绕过 localhost；没有更改全局代理或防火墙。换机需重建 Linux 环境，不能把入口链接当作环境备份。
 
 本次没有批量运行在线 BFCL、双向模型盲评或重新验收实时旅行／学术数据。上述检查覆盖已列出的路径，远端 CI 尚未运行。长行截断在本次 WSL2 验收中复现，后续修复和回归见[第一轮实现记录](qa/round-001-implementation.md)。
+
+## 2026-11-28 pstack 第一轮用户体验与独立验收
+
+在 `codex/pstack-round-001` 完成五个 Luna 模拟用户、Terra 审核、Sol 实现和新的 Terra 独立验收。体验基线 `9c7c564`，修复提交 `4ef4947f48874bbda199ededb9aef8a6c4e15cf0`。角色均显式请求指定模型和 high；工具接受参数，未返回底层服务端模型标识。配置、完整交接和证据见 [第一轮总报告](qa/round-001.md) 与 [独立验收](qa/round-001-acceptance.md)。
+
+原有 [#1](https://github.com/glimjoe/strata-agent-studio/issues/1) 长行截断及新发现 [#4](https://github.com/glimjoe/strata-agent-studio/issues/4) 旅行范围校验已在本地修复并独立 PASS。新发现 [#5](https://github.com/glimjoe/strata-agent-studio/issues/5) 保持待补证据：原体验一次 10 秒无结果，独立审核和验收各一次成功，未实施推测性修复。
+
+在修复提交上完整复跑：unittest 32 项、0 跳过，四个真实 SDK 执行；Git eval 4/4；Studio、Git、静态回放三类浏览器、独立 A2A、本地 MCP、三个环境 pip check、笔记与差异检查全部通过。本次所有产品操作使用隔离状态、合成资料和 local 策略，未使用个人配置或在线模型。旧上传资料需同标题重新导入原文；Git 旧格式索引在新版服务启动时重建。
+
+本轮结束后关闭专属 QA 服务并保留本地证据。日常 8765 服务未重启，其后端仍需重启后加载本轮修复。所有提交仍在本地分支，远端 CI、推送、合并与发布没有执行。

@@ -12,7 +12,7 @@ Status: implemented
 
 ## Related notes audit
 
-[WSL2 运行验收](../process/2026-11-28-wsl-runtime-and-verification.md) 记录首次发现的环境并指向本决定。[检索响应顺序](2026-11-28-latest-knowledge-search.md) 处理浏览器响应竞态。活跃的多代理流程提案管理本轮交付。这两项与切片决定无重叠，活跃笔记没有同主题旧方案。
+[WSL2 运行验收](../process/2026-11-28-wsl-runtime-and-verification.md) 记录首次发现的环境并指向本决定。[检索响应顺序](2026-11-28-latest-knowledge-search.md) 处理浏览器响应竞态。[多代理流程记录](../process/2026-11-28-pstack-feedback-workflow.md)管理本轮交付。这两项与切片决定无重叠，活跃笔记没有同主题旧方案。
 
 ## Alternatives considered
 

@@ -1,16 +1,16 @@
 # 第二轮工程评审与改进需求
 
-日期：2026-11-28（Asia/Shanghai）。状态：准备评审。
+日期：2026-11-28（Asia/Shanghai）。状态：五份评审与独立审核完成，准备实现采纳项。
 
 ## 范围与完成条件
 
-从 `d1981d481e299400ca5479af6212439a0f210886` 创建 `codex/pstack-round-002`。准备文档提交后固定五位评审者统一使用的基线，期间不修改应用。五种视角从实际阅读、操作、运行与核实中提出改进，优先解决理解、操作成本、工程可靠性、评测及复现的具体问题。
+从 `d1981d481e299400ca5479af6212439a0f210886` 创建 `codex/pstack-round-002`。五位评审者统一使用基线 `5b48fcd773c46979dd3ec14a5c2cc4509e997d39`，期间不修改应用。该准备提交只增加评审说明和策略，应用与前序验收版本相同。五种视角从实际阅读、操作、运行与核实中提出改进，优先解决理解、操作成本、工程可靠性、评测及复现的具体问题。
 
 | 阶段 | 完成条件 | 状态 |
 | --- | --- | --- |
-| Frame | 固定基线、五个隔离实例及报告路径 | 进行中 |
-| Fan out | 五种视角各有操作、证据、候选与覆盖缺口 | 待执行 |
-| Aggregate | Terra 审核，Sol 实现采纳项，新的 Terra 验收 | 待执行 |
+| Frame | 固定基线、五个隔离实例及报告路径 | 完成 |
+| Fan out | 五种视角各有操作、证据、候选与覆盖缺口 | 完成，五份报告齐备 |
+| Aggregate | Terra 审核，Sol 实现采纳项，新的 Terra 验收 | 审核完成，实现待执行 |
 | Report | Issue、改动、适用检查与文档完整关联 | 待执行 |
 
 每位最多提出两个证据充分的候选需求，不设最低数量。需求与缺陷分别归类。候选写明现有操作、障碍与证据、改进收益、最小范围、验收标准及不应实施的条件。已有能力先核实，重复项补到原 Issue。
@@ -19,12 +19,12 @@
 
 | 视角或阶段 | 请求模型 | 代理回执 | 结果 |
 | --- | --- | --- | --- |
-| 首次阅读与功能入口 | gpt-6-luna / high | 待分派 | 待执行 |
-| Agent 技术设计 | gpt-6-luna / high | 待分派 | 待执行 |
-| 后端可靠性 | gpt-6-luna / high | 待分派 | 待执行 |
-| 评测可信度 | gpt-6-luna / high | 待分派 | 待执行 |
-| 开发接手与复现 | gpt-6-luna / high | 待分派 | 待执行 |
-| 需求审核 | gpt-6.1-terra / high | 待分派 | 待执行 |
+| 首次阅读与功能入口 | gpt-6-luna / high | /root/r2_luna_clarity | ISSUES，#7 呈现候选 |
+| Agent 技术设计 | gpt-6-luna / high | /root/r2_luna_agent_design | ISSUES，#6 文档需求候选 |
+| 后端可靠性 | gpt-6-luna / high | /root/r2_luna_reliability | ISSUES，#8 恢复诊断需求候选 |
+| 评测可信度 | gpt-6-luna / high | /root/r2_luna_evaluation | ISSUES，#9 训练逐题对照候选 |
+| 开发接手与复现 | gpt-6-luna / high | /root/r2_luna_handoff | PASS，无新增候选 |
+| 需求审核 | gpt-6.1-terra / high | /root/r2_terra_triage | 完成，采纳 #6、#8、#9 |
 | 实现 | gpt-6.2-sol / high | 待分派 | 待执行 |
 | 独立验收 | gpt-6.1-terra / high | 待分派 | 待执行 |
 
@@ -39,3 +39,14 @@
 ## 审核与交付
 
 收齐报告后记录候选、类型、审核理由、优先级、验收标准、采纳范围和延后队列。Sol 仅处理采纳项；所有交付改动关联 Issue、检查和工程文档。独立验收针对确切版本。没有推送、开 PR、合并或自动关闭 Issue 的步骤。
+
+| 候选 | 来源 | 审核类别与结论 |
+| --- | --- | --- |
+| [#6 策略与后端执行说明](https://github.com/glimjoe/strata-agent-studio/issues/6) | Agent 技术设计 | 文档需求，P2 收窄采纳 |
+| [#7 本地提交历史呈现](https://github.com/glimjoe/strata-agent-studio/issues/7) | 首次阅读与功能入口 | 呈现增强需求，P3 延后；未确认缺陷 |
+| [#8 恢复尝试边界](https://github.com/glimjoe/strata-agent-studio/issues/8) | 后端可靠性 | 工程可诊断性需求，P1 收窄采纳 |
+| [#9 训练阶段逐题对照](https://github.com/glimjoe/strata-agent-studio/issues/9) | 评测可信度 | 功能需求，P2 采纳；主代理查重后代交 |
+
+五份报告：[首次阅读](round-002-clarity.md)、[技术设计](round-002-agent-design.md)、[可靠性](round-002-reliability.md)、[评测](round-002-evaluation.md)、[开发接手](round-002-handoff.md)。开发接手视角没有新增候选，已注明预装环境不等于干净安装验证。候选数量不作为评审通过条件。
+
+[Terra 审核报告](round-002-triage.md) 给出逐项证据、范围与验收标准。Sol 只实现 #8、#9 和 #6 文档，不改 #7；后续新的 Terra 针对确切实现提交独立验收。四项均已在对应 Issue 留下审核结论。五位评审服务已关闭，原始证据保留；独立审核实例另行隔离。

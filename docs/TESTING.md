@@ -50,6 +50,8 @@ node tests/browser.mjs --replay
 
 普通页面检查默认等待 12 秒，CPU 训练完成使用独立的 90 秒上限，并继续校验检查点预测和注意力矩阵。知识页面导入长行并查询尾部词，同时受控延迟默认检索响应，确认最新查询的结果保留。旅行页面验证空值、小数和越界值提示对应字段且运行数不增加，并提交两组边界值及默认值完成离线行程。[长行切片](https://github.com/glimjoe/strata-agent-studio/issues/1) · [旅行表单](https://github.com/glimjoe/strata-agent-studio/issues/4)
 
+协议中心浏览器检查暂停 MCP 响应，验证等待和超时提示，再用真实探测验证重试结果。`test_mcp_probe.py` 使用真实本地 HTTP 和 stdio，令合成子进程收到工具调用后保持阻塞并忽略 SIGTERM。以 1 秒截止验证连接保持时返回 HTTP 504、提前断连时也回收线程和进程，随后真实探测仍成功。[MCP 探测](https://github.com/glimjoe/strata-agent-studio/issues/5)
+
 浏览器验收使用本地策略，不证明 OpenAI、Crossref 或实时旅行服务可用。额外给无参数命令传一个文件路径可以保存 Git 演示截图，这是该分支的独立可选参数。
 
 ## 协议与真实外部服务

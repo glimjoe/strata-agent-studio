@@ -5,6 +5,7 @@ import json
 import re
 import sys
 import time
+from contextlib import AsyncExitStack, suppress
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -23,6 +24,7 @@ STATIC = {
     "/studio.js": ("studio.js", "text/javascript"),
 }
 TERMINAL = {"failed", "completed", "interrupted", "cancelled"}
+MCP_PROBE_TIMEOUT_SECONDS = 20
 
 
 def sse(handler, db, rid, after):
@@ -73,19 +75,25 @@ async def probe(service):
         ],
         cwd=str(WEB.parents[2]),
     )
-    async with stdio_client(params) as (r, w), ClientSession(r, w) as client:
-        hi = await client.initialize()
-        tools = await client.list_tools()
-        resources = await client.list_resources()
-        prompts = await client.list_prompts()
-        result = await client.call_tool("commit_history", {})
-        return {
-            "protocol": hi.protocolVersion,
-            "tools": [t.name for t in tools.tools],
-            "resources": [str(x.uri) for x in resources.resources],
-            "prompts": [p.name for p in prompts.prompts],
-            "result": json.loads(result.content[0].text),
-        }
+    async with AsyncExitStack() as stack:
+        # End the deadline before closing the session and reaping its child.
+        with suppress(TimeoutError):
+            async with asyncio.timeout(MCP_PROBE_TIMEOUT_SECONDS):
+                r, w = await stack.enter_async_context(stdio_client(params))
+                client = await stack.enter_async_context(ClientSession(r, w))
+                hi = await client.initialize()
+                tools = await client.list_tools()
+                resources = await client.list_resources()
+                prompts = await client.list_prompts()
+                result = await client.call_tool("commit_history", {})
+                return {
+                    "protocol": hi.protocolVersion,
+                    "tools": [t.name for t in tools.tools],
+                    "resources": [str(x.uri) for x in resources.resources],
+                    "prompts": [p.name for p in prompts.prompts],
+                    "result": json.loads(result.content[0].text),
+                }
+    raise TimeoutError
 
 
 def handle(h, service, path, post, data):
@@ -286,7 +294,13 @@ def handle(h, service, path, post, data):
 
         result = compare(service, data.get("first"), data.get("second"))
     elif route == "mcp-probe" and post:
-        result = asyncio.run(probe(service))
+        try:
+            result = asyncio.run(probe(service))
+        except TimeoutError:
+            h.reply(
+                504, {"error": f"MCP 探测超时（{MCP_PROBE_TIMEOUT_SECONDS} 秒），请重试。"}
+            )
+            return True
     else:
         raise KeyError()
     h.reply(200, result)

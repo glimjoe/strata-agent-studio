@@ -1287,7 +1287,18 @@ function protocol() {
         P("通过官方客户端协商协议，列出工具、资源与提示，再读取 Git 提交。"),
         btn(
           "连接并调用",
-          async () => show("MCP 会话", await api("mcp-probe", {})),
+          async () => {
+            const pending = P("正在连接 MCP 并读取 Git 提交…");
+            pending.setAttribute("role", "status");
+            log.replaceChildren(E("h2", "", "MCP 会话"), pending);
+            try {
+              show("MCP 会话", await api("mcp-probe", {}));
+            } catch (err) {
+              const message = P(err.message || String(err));
+              message.setAttribute("role", "alert");
+              log.replaceChildren(E("h2", "", "MCP 探测失败"), message);
+            }
+          },
           "primary",
         ),
       ),

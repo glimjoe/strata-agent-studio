@@ -159,8 +159,28 @@ export async function studioBrowser({
   }
   await click("#close");
   await nav("protocol", "协议中心");
+  await evaluate(`
+    window.__strataFetch = window.fetch;
+    window.fetch = (path, ...args) => path === '/studio/api/mcp-probe'
+      ? new Promise(resolve => { window.__finishProbe = resolve; })
+      : window.__strataFetch(path, ...args);
+  `);
+  await byText("连接并调用");
+  assert.ok(
+    await evaluate("document.querySelector('#view [role=status]')?.textContent.includes('正在连接 MCP')"),
+    "The MCP result area must show progress while the request is pending",
+  );
+  await evaluate(`
+    window.__finishProbe(new Response(JSON.stringify({error: 'MCP 探测超时（20 秒），请重试。'}), {status: 504}));
+    window.fetch = window.__strataFetch;
+    delete window.__strataFetch;
+    delete window.__finishProbe;
+  `);
+  await waitPage("document.querySelector('#view [role=alert]')?.textContent.includes('MCP 探测超时')");
+  await waitPage("[...document.querySelectorAll('button')].some(b=> b.textContent === '连接并调用' && !b.disabled)");
   await byText("连接并调用");
   await pageText("strata://workspace");
+  await pageText("Git 第一父链");
   await byText("发送研究任务");
   await pageText("artifacts");
   await byText("发现服务");

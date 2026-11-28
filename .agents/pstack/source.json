@@ -1,0 +1,8 @@
+{
+  "repository": "https://github.com/HustleCoding/pstack-codex",
+  "commit": "2c4dcd319256508657e4bae0ab9a551ce548a4a5",
+  "installed_by": "skill-installer",
+  "skills_root": ".agents/skills",
+  "skill_count": 57,
+  "scope": "project"
+}

@@ -14,11 +14,12 @@ export async function studioBrowser({
         JSON.stringify(t) +
         ").click()",
     );
-  const pageText = (t) =>
+  const pageText = (t, ms) =>
     waitPage(
       "document.querySelector('#view').textContent.includes(" +
         JSON.stringify(t) +
         ")",
+      ms,
     );
   const nav = async (key, title) => {
     await evaluate("location.hash=" + JSON.stringify(key));
@@ -51,16 +52,80 @@ export async function studioBrowser({
   await nav("knowledge", "混合检索");
   await byText("导入文本");
   await evaluate(
-    "document.querySelector('#view input').value='Browser evidence';document.querySelector('#view textarea').value='browser proof fixture archive'",
+    "document.querySelector('#view input').value='Browser evidence';document.querySelector('#view textarea').value='x'.repeat(1800)+' browser proof fixture archive'",
   );
+  await evaluate(`
+    window.__strataFetch = window.fetch;
+    window.fetch = async (...args) => {
+      const response = await window.__strataFetch(...args);
+      if (String(args[0]) === '/studio/api/search?q=ReAct') {
+        await new Promise(resolve => { window.__releaseSearch = resolve; });
+      }
+      return response;
+    };
+  `);
   await byText("切分并索引");
   await pageText("混合检索");
+  await waitPage("typeof window.__releaseSearch === 'function'");
   await evaluate(
     "document.querySelector('#view input').value='fixture archive'",
   );
   await byText("检索");
   await pageText("Browser evidence");
+  await evaluate(`
+    window.__releaseSearch();
+    window.fetch = window.__strataFetch;
+    delete window.__strataFetch;
+    delete window.__releaseSearch;
+    new Promise(resolve => setTimeout(resolve, 0));
+  `);
+  assert.ok(
+    await evaluate("document.querySelector('#view').textContent.includes('Browser evidence')"),
+    "A stale default search must not replace the latest query results",
+  );
   await nav("travel", "行程约束");
+  const travelRunCount = () => evaluate(`(async () => {
+    const overview = await (await fetch('/studio/api/overview')).json();
+    return overview.runs.filter(row => row.kind === 'travel').length;
+  })()`);
+  const travelCountBefore = await travelRunCount();
+  const invalidTravelInputs = [
+    [0, "0"], [0, "6"], [0, "1.5"], [0, ""],
+    [1, "0"], [1, "100001"], [1, "1.5"], [1, ""],
+  ];
+  for (const [field, value] of invalidTravelInputs) {
+    await evaluate(`{
+      const number = document.querySelectorAll('#view input[type=number]')[${field}];
+      number.value = ${JSON.stringify(value)};
+      window.__invalidTravelField = null;
+      number.addEventListener('invalid', () => {
+        window.__invalidTravelField = number.validationMessage;
+      }, {once: true});
+    }`);
+    await byText("规划行程 →");
+    await waitPage("!document.querySelector('#view .primary')?.disabled");
+    assert.equal(
+      await travelRunCount(), travelCountBefore,
+      `Invalid travel input ${field}=${value} created a run`,
+    );
+    assert.ok(
+      await evaluate("window.__invalidTravelField"),
+      `Travel input ${field}=${value} needs a validation message`,
+    );
+    await evaluate(`document.querySelectorAll('#view input[type=number]')[${field}].value = ${field === 0 ? 2 : 900}`);
+  }
+  for (const [days, money] of [[1, 1], [5, 100000]]) {
+    await evaluate(`{
+      const [days, money] = document.querySelectorAll('#view input[type=number]');
+      days.value = ${days};
+      money.value = ${money};
+    }`);
+    await byText("规划行程 →");
+    await pageText("生成行程");
+    await pageText("天气与住宿来源");
+    await nav("travel", "行程约束");
+  }
+  assert.equal(await travelRunCount(), travelCountBefore + 2);
   await byText("规划行程 →");
   await pageText("生成行程");
   await pageText("天气与住宿来源");
@@ -79,7 +144,134 @@ export async function studioBrowser({
   await pageText("8 / 8 通过");
   await nav("labs", "策略训练");
   await byText("运行 SFT → GRPO");
+  await pageText("取消任务");
+  await byText("取消任务");
+  await pageText("恢复运行", 90000);
+  const trainingPath = await evaluate("'/studio/api/runs/' + location.hash.split('/')[1]");
+  const readJSON = (path) =>
+    evaluate(`fetch(${JSON.stringify(path)}).then(r => r.json())`);
+  const cancelled = await readJSON(trainingPath);
+  assert.equal(cancelled.status, "cancelled");
+  const beforeResume = await readJSON(trainingPath + "/events");
+  assert.equal(beforeResume.at(-1).action, "run.cancelled");
+  assert.ok(beforeResume.every((event) => event.action !== "run.resumed"));
+  await byText("恢复运行");
+  await pageText("加载检查点预测", 90000);
+  const training = await readJSON(trainingPath);
+  assert.equal(training.id, cancelled.id);
+  assert.equal(training.status, "completed");
+  assert.deepEqual(training.request, cancelled.request);
+  const afterResume = await readJSON(trainingPath + "/events");
+  assert.deepEqual(afterResume.slice(0, beforeResume.length), beforeResume);
+  const recovered = afterResume.slice(beforeResume.length);
+  assert.deepEqual(recovered[0].data, { kind: "training", replay: "from_start" });
+  assert.deepEqual(recovered.slice(0, 2).map((event) => event.action), ["run.resumed", "train.metric"]);
+  assert.equal(recovered.at(-1).action, "run.completed");
+  await pageText("恢复尝试开始 · 从任务入口重新执行");
+  const stages = [
+    ["initial", "训练前"],
+    ["sft", "监督微调"],
+    ["grpo", "GRPO"],
+  ];
+  const trainingMetrics = () =>
+    evaluate("[...document.querySelectorAll('#view meter')].map(m => m.value)");
+  assert.deepEqual(await trainingMetrics(), stages.map(([key]) => training.result[key].success));
+  const comparison = () =>
+    evaluate(`[...document.querySelectorAll('#detailBody article')].map(node => ({
+      name: node.querySelector('h3').textContent,
+      text: node.textContent,
+    }))`);
+  const showTrainingCase = async (sample, missingStage) => {
+    assert.ok(
+      await evaluate(`(() => {
+        const select = document.querySelector('#detailBody select');
+        const option = [...select.options].find(o => o.textContent.includes(${JSON.stringify(sample.prompt)}));
+        if (!option) return false;
+        select.value = option.value;
+        select.dispatchEvent(new Event('change'));
+        return true;
+      })()`),
+      `Missing saved sample ${sample.prompt}`,
+    );
+    const details = await evaluate("document.querySelector('#detailBody').textContent");
+    assert.ok(details.includes("期望动作 " + sample.expected.join(" → ")));
+    const visible = await comparison();
+    assert.deepEqual(visible.map(({ name }) => name), stages.map(([, name]) => name));
+    for (const [index, [key]] of stages.entries()) {
+      if (key === missingStage) {
+        assert.equal(visible[index].text, visible[index].name + "未保存此题结果");
+        continue;
+      }
+      const saved = training.result[key].cases.find(
+        (row) => row.prompt === sample.prompt && JSON.stringify(row.expected) === JSON.stringify(sample.expected),
+      );
+      assert.equal(
+        visible[index].text,
+        visible[index].name + "实际动作 " + saved.actions.join(" → ") +
+          "奖励 " + saved.reward + (saved.pass ? "通过" : "未通过"),
+      );
+    }
+  };
+  const target = training.result.grpo.cases.at(-1);
+  await byText("查看逐题轨迹与奖励");
+  await waitPage("document.querySelector('#details').open");
+  assert.ok(
+    await evaluate("!!document.querySelector('#detailBody select')"),
+    "The training dialog must let the user select a case shared across stages",
+  );
+  assert.equal(
+    await evaluate("document.querySelector('#detailBody select').options.length"),
+    training.result.test_size,
+  );
+  await showTrainingCase(target);
+  await click("#detailBody summary");
+  assert.deepEqual(
+    JSON.parse(await evaluate("document.querySelector('#detailBody details[open] pre').textContent")),
+    training.result.grpo.cases,
+  );
+  await click("#close");
+
+  await nav("labs", "历史实验");
+  await evaluate(`
+    window.__strataFetch = window.fetch;
+    window.__trainingWrites = [];
+    window.fetch = async (path, options) => {
+      if (options?.method === 'POST') window.__trainingWrites.push(path);
+      const response = await window.__strataFetch(path, options);
+      if (path !== ${JSON.stringify(trainingPath)}) return response;
+      const row = await response.json();
+      row.result.sft.cases.reverse();
+      delete row.result.initial.cases;
+      return Response.json(row);
+    };
+  `);
+  await evaluate(`[...document.querySelectorAll('#view .item')].find(
+    button => button.querySelector('b').textContent === ${JSON.stringify(training.request.question)}
+  ).click()`);
   await pageText("加载检查点预测");
+  await pageText("恢复尝试开始 · 从任务入口重新执行");
+  await pageText("任务取消");
+  assert.deepEqual(await trainingMetrics(), stages.map(([key]) => training.result[key].success));
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await waitPage("document.documentElement.clientWidth === 390");
+  await byText("查看逐题轨迹与奖励");
+  await waitPage("document.querySelector('#details').open");
+  await showTrainingCase(target, "initial");
+  assert.ok(await evaluate(`(() => {
+    const dialog = document.querySelector('#details');
+    return dialog.scrollWidth <= dialog.clientWidth;
+  })()`), "The case comparison dialog must fit the mobile viewport");
+  assert.deepEqual(await evaluate("window.__trainingWrites"), []);
+  await evaluate(`
+    window.fetch = window.__strataFetch;
+    delete window.__strataFetch;
+    delete window.__trainingWrites;
+  `);
+  await click("#close");
+  await waitPage("!document.querySelector('#details').open");
+  await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+  console.log("PASS training cancellation, same-ID recovery and persisted boundary");
+  console.log("PASS training case comparison, saved data, reordered stages, missing results and mobile dialog");
   await byText("预测动作");
   await waitPage("!!document.querySelector('#details[open] canvas.attention')");
   await byText("查看数值");
@@ -94,8 +286,28 @@ export async function studioBrowser({
   }
   await click("#close");
   await nav("protocol", "协议中心");
+  await evaluate(`
+    window.__strataFetch = window.fetch;
+    window.fetch = (path, ...args) => path === '/studio/api/mcp-probe'
+      ? new Promise(resolve => { window.__finishProbe = resolve; })
+      : window.__strataFetch(path, ...args);
+  `);
+  await byText("连接并调用");
+  assert.ok(
+    await evaluate("document.querySelector('#view [role=status]')?.textContent.includes('正在连接 MCP')"),
+    "The MCP result area must show progress while the request is pending",
+  );
+  await evaluate(`
+    window.__finishProbe(new Response(JSON.stringify({error: 'MCP 探测超时（20 秒），请重试。'}), {status: 504}));
+    window.fetch = window.__strataFetch;
+    delete window.__strataFetch;
+    delete window.__finishProbe;
+  `);
+  await waitPage("document.querySelector('#view [role=alert]')?.textContent.includes('MCP 探测超时')");
+  await waitPage("[...document.querySelectorAll('button')].some(b=> b.textContent === '连接并调用' && !b.disabled)");
   await byText("连接并调用");
   await pageText("strata://workspace");
+  await pageText("Git 第一父链");
   await byText("发送研究任务");
   await pageText("artifacts");
   await byText("发现服务");

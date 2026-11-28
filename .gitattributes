@@ -1,0 +1,4 @@
+.agents/notes/** text eol=lf
+.agents/skills/** text eol=lf
+.agents/pstack/** text eol=lf
+.codex/** text eol=lf

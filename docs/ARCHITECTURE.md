@@ -65,7 +65,9 @@ sequenceDiagram
 | `runs`、`events` | 独立 Git 调查的状态、检查点版本和证据事件 | 通过期望版本做条件更新；状态和对应事件在同一事务落盘。这套乐观并发机制属于 Git 调查路径 |
 | `policies/<id>.pt` | 训练完成后的模型权重 | 临时文件写完后替换。数据库的训练报告与磁盘权重使用同一任务 ID |
 
-Studio 的事件、研究步骤缓存、终态分别落盘。外部模型已经成功、缓存写入前进程退出时，恢复可能重复请求。恢复研究会重新进入执行逻辑，按输入复用已完成步骤。训练、旅行和评测从其任务入口重新执行。变更表结构时检查已有 SQLite 文件的升级路径；建表发生在 [Store](../strata/store.py) 与 [Database](../strata/studio/db.py) 初始化处。目前没有独立的 schema 迁移版本管理器。[异路径迁移与读回验证](MIGRATION.md)
+Studio 的研究步骤缓存与任务终态分别落盘。恢复请求以条件更新把任务置为 `queued`。执行线程认领该任务时，在同一事务中更新为 `running` 并追加 `run.resumed`。训练在获得训练锁后才认领。恢复后的研究重新进入执行逻辑，按输入匹配已完成步骤，只在命中时追加 `checkpoint.replay`。外部模型已经成功、缓存写入前进程退出时，恢复可能重复请求。训练、旅行和评测从其任务入口重新执行。[本机接口](INTERFACES.md#studio-http-速查)
+
+变更表结构时检查已有 SQLite 文件的升级路径。建表发生在 [Store](../strata/store.py) 与 [Database](../strata/studio/db.py) 初始化处。目前没有独立的 schema 迁移版本管理器。[异路径迁移与读回验证](MIGRATION.md)
 
 ## 例：给研究 Agent 增加一个证据工具
 

@@ -611,6 +611,18 @@ pre {
   margin-left: 8px;
   vertical-align: middle;
 }
+.training-case-stages {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 12px;
+}
+.training-case-stages article {
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.training-case-raw {
+  margin-top: 14px;
+}
 .tracebar {
   border-left: 3px solid #a3b999;
   padding-left: 10px;

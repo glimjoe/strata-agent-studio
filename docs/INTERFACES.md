@@ -25,7 +25,7 @@ curl -fsS "$BASE/studio/api/runs/$RID/export"
 | --- | --- | --- |
 | research | `question` 必填；`mode` 可从 overview.modes 读取；`backend` 为 local 或 openai；`budget` 为 600–18000 字符。可选 `web:true` 开启论文检索，`parent` 传已完成任务 ID | 报告、引用、来源与运行用量。省略 backend 时任务入口默认 openai |
 | workflow | `kind:"research",mode:"workflow",graph:{name,nodes,edges}`；可直接用 overview.default_graph | 经 DAG 类型校验后按拓扑顺序执行；节点事件记录输入和产物 |
-| travel | `kind:"travel",backend:"local",city:"成都",days:2,money:900`；可选 ISO 日期 `start`、`live_data:true`。days 范围 1–5，money 为整数 | 日程、预算估算、天气和住宿来源；实时数据与离线样例分开标识 |
+| travel | `kind:"travel",backend:"local",city:"成都",days:2,money:900`；可选 ISO 日期 `start`、`live_data:true`。`days` 为 1–5 的整数，`money` 为 1–100000 的整数 | 日程、预算估算、天气和住宿来源；实时数据与离线样例分开标识 |
 | training | `kind:"training",backend:"local",seed:17`；种子 0–99999 | 初始/SFT/GRPO 指标、留出集、权重文件名；完成后用 predict 读取 |
 | eval | `kind:"eval",backend:"local"`；OpenAI 会增加在线工具选择；另用 `profile:"bfcl",backend:"openai"` 运行三道固定样本 | 逐题期望、实际和通过状态 |
 
@@ -40,18 +40,22 @@ curl -fsS "$BASE/studio/api/runs/$RID/export"
 | GET `/runs/{id}/events`、`/stream`、`/export` | 分别为 JSON 事件、SSE 与 Markdown 下载；后两项也使用完整的 `/runs/{id}/…` 路径 |
 | POST `/runs/{id}/cancel`、`/runs/{id}/resume` | 传 `{}`；恢复 failed、interrupted 或 cancelled 的原任务 |
 | POST `/runs/{id}/predict` | `{"text":"please inspect commit then act"}`；已完成训练的两步动作、tokens 和注意力矩阵 |
-| GET `/search?q=…`、GET/POST `/documents`、POST `/reindex` | search 返回原文片段；上传使用 `title,body`；reindex 读取当前提交 |
+| GET `/search?q=…`、GET/POST `/documents`、POST `/reindex` | search 返回原文片段；上传使用 `title,body`；reindex 读取当前提交。长行的多个片段有各自的 `id`，`source` 保留同一原始行号 |
 | GET/POST `/memories` | 写入 `kind,body`，类型为 episodic、semantic、procedural；此入口作用于 workspace |
 | GET/POST `/graphs` | 图使用 `name,nodes,edges`；节点为 `{id,op}`，边为两个节点名的数组。合法算子见 overview.operators |
 | GET `/town`、POST `/town/tick`、POST `/town/speak` | 推进一个时刻传 `{}`；对话传 `resident,message,backend`，居民 ID 见 town.residents |
 | POST `/gaia-grade`、POST `/compare` | 前者传 `truth,predictions` 两段 JSONL 文本，字段分别是 task_id + Final answer / model_answer。后者传 `first,second` 两个同题已完成研究的 ID，会调用真实模型两次 |
 | POST `/mcp-probe`、POST `/agents` | 前者传 `{}` 实测 stdio；后者传 `id,name,url` 登记本地发现目录 |
 
+恢复尝试启动时，事件流追加 `run.resumed`。事件的 `data.kind` 是原任务类型。研究的 `data.replay` 为 `matching_checkpoints`，实际命中的步骤另发 `checkpoint.replay`。训练、旅行和评测的 `data.replay` 为 `from_start`。只被受理或在排队中取消的恢复尝试没有这条开始事件。
+
 Git 调查另用 `/git` 与 `/api/…`。它的会话 ID、乐观版本号和 `complete` 状态属于 Git 引擎，Studio 使用 `completed`。通过 CLI 打开 Studio 内的 Git 调查时，两者须指向同一个 Studio 子目录。[Git 调查指南](GIT_AGENT.md) · [路径与数据布局](MIGRATION.md)
 
 ## MCP、A2A 与低代码消费者
 
 **MCP。** 协议客户端启动 Python 子进程，通过 stdin/stdout 通信。自建客户端需传绝对解释器、仓库及状态目录，并将工作目录设为 Studio 代码根目录。命令中的 `--state` 指 MCP 直接使用的数据库目录；需要共用 Studio 资料时传 Studio 的十二位工作区目录。内置 probe 自动使用当前工作区并完成初始化、工具/资源/提示列表和一次 commit_history 调用。
+
+`POST /studio/api/mcp-probe` 从打开 stdio 到工具返回共用 20 秒截止时间。超时后先清理子进程，再返回 HTTP 504 和带重试提示的 `error`。Linux 上，MCP SDK 1.30.0 在关闭 stdin 后最多等待 2 秒，再给 SIGTERM 2 秒的退出时间，必要时发送 SIGKILL 并回收。提前断开 HTTP 连接也会执行这套截止和清理流程。
 
 ```sh
 curl -fsS -H 'Content-Type: application/json' -d '{}' "$BASE/studio/api/mcp-probe" |

@@ -1,0 +1,14 @@
+{
+  "name": "strata-agent-notes",
+  "private": true,
+  "engines": {
+    "node": ">=22.6.0"
+  },
+  "scripts": {
+    "verify-agent-note-tree": "node --experimental-strip-types scripts/agent-notes/verify-agent-note-tree.ts",
+    "verify-agent-note-format": "node --experimental-strip-types scripts/agent-notes/verify-agent-note-format.ts",
+    "verify-archived": "node --experimental-strip-types scripts/agent-notes/verify-archived-agent-notes.ts",
+    "verify-notes": "npm run verify-agent-note-tree && npm run verify-agent-note-format && npm run verify-archived",
+    "archive-agent-note": "node --experimental-strip-types scripts/agent-notes/archive-agent-note.ts"
+  }
+}

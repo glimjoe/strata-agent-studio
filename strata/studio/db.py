@@ -41,13 +41,29 @@ class Database(Store):
             )
         return rid
 
+    def claim_run(self, rid, recovery=None):
+        with self.connect() as db:
+            changed = db.execute(
+                "UPDATE studio_runs SET status='running' WHERE id=? AND status='queued'",
+                (rid,),
+            ).rowcount
+            if changed and recovery is not None:
+                self._append_event(db, rid, "调度器", "run.resumed", recovery)
+        if changed and recovery is not None:
+            with self.wake:
+                self.wake.notify_all()
+        return bool(changed)
+
+    def _append_event(self, db, rid, role, action, data):
+        db.execute(
+            "INSERT INTO studio_events SELECT ?,coalesce(max(seq),0)+1,?,?,?,? "
+            "FROM studio_events WHERE run_id=?",
+            (rid, stamp(), role, action, pack(data), rid),
+        )
+
     def trace(self, rid, role, action, data):
         with self.connect() as db:
-            db.execute(
-                "INSERT INTO studio_events SELECT ?,coalesce(max(seq),0)+1,?,?,?,? "
-                "FROM studio_events WHERE run_id=?",
-                (rid, stamp(), role, action, pack(data), rid),
-            )
+            self._append_event(db, rid, role, action, data)
         with self.wake:
             self.wake.notify_all()
 

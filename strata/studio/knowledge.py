@@ -13,6 +13,7 @@ try:
 except ImportError:
     np = None
 
+INDEX_FORMAT = 3
 COURSE = "https://github.com/datawhalechina/hello-agents/tree/main/docs/chapter"
 PRIMERS = [
     (
@@ -62,8 +63,11 @@ def tokens(text):
     return result
 
 
-def chunk(title, source, body, origin):
-    did = "D" + hashlib.sha256((source + "\0" + body).encode()).hexdigest()[:15]
+def chunk(title, source, body, origin, *, offset=0):
+    key = source + "\0" + body
+    if offset:
+        key = f"{offset}\0{key}"
+    did = "D" + hashlib.sha256(key.encode()).hexdigest()[:15]
     return {
         "id": did,
         "title": title[:250],
@@ -80,14 +84,28 @@ def split_text(text, limit=1800):
     size = 0
     for i, line in enumerate(lines, 1):
         if group and size + len(line) > limit:
-            yield start, i - 1, "\n".join(group)
+            yield start, i - 1, "\n".join(group), 0
             group = []
             size = 0
+        if len(line) > limit:
+            offset = 0
+            while offset + limit < len(line):
+                end = offset + limit
+                # Keep words whole at a nearby boundary when one exists.
+                if re.fullmatch(r"\w\w", line[end - 1 : end + 1]):
+                    boundary = re.search(r"\W\w*$", line[offset:end])
+                    if boundary:
+                        end = offset + boundary.start() + 1
+                yield i, i, line[offset:end], offset
+                offset = end
+            yield i, i, line[offset:], offset
+            continue
+        if not group:
             start = i
-        group.append(line[:limit])
+        group.append(line)
         size += len(line) + 1
     if group:
-        yield start, len(lines), "\n".join(group)
+        yield start, len(lines), "\n".join(group), 0
 
 
 class Knowledge:
@@ -130,8 +148,8 @@ class Knowledge:
             raise ValueError("资料需包含标题与 1 到 12000 字正文")
         origin = "note:" + hashlib.sha256(title.strip().encode()).hexdigest()[:12]
         rows = [
-            chunk(title, "note:" + title + f"#L{a}-{b}", text, origin)
-            for a, b, text in split_text(body)
+            chunk(title, "note:" + title + f"#L{a}-{b}", text, origin, offset=offset)
+            for a, b, text, offset in split_text(body)
         ]
         self.replace(origin, rows)
         return rows
@@ -172,20 +190,21 @@ class Knowledge:
                 body,
             ):
                 continue
-            for a, b, text in split_text(body):
+            for a, b, text, offset in split_text(body):
                 rows.append(
                     chunk(
                         f"{path} · L{a}–{b}",
                         f"git:{sha}:{path}#L{a}-L{b}",
                         text,
                         "repo:" + sha,
+                        offset=offset,
                     )
                 )
             files += 1
             if files >= 100:
                 break
         self.replace("repo:" + sha, rows)
-        return {"format": 2, "sha": sha, "files": files, "chunks": len(rows)}
+        return {"format": INDEX_FORMAT, "sha": sha, "files": files, "chunks": len(rows)}
 
     def docs(self, head=None):
         head = head or (self.db.get("workspace", "index") or {}).get("sha", "")

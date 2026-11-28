@@ -5,14 +5,18 @@
 | 要做的事 | 入口 |
 | --- | --- |
 | 安装、首次验收、日常迭代、发布 | 本页 |
+| 操作七个页面、选择策略、恢复任务与追问 | [工作室使用手册](USER_GUIDE.md) |
+| 查启动参数、密钥优先级、联网条件和平台限制 | [配置参考](CONFIGURATION.md) |
+| 选择测试入口、判断跳过用例与 CI 覆盖 | [测试指南](TESTING.md) |
 | 找到模块、状态机、数据表和改动影响 | [开发架构](ARCHITECTURE.md) |
+| 记录工程取舍、查阅旧决定和校验笔记 | [决策笔记约定](../.agents/notes/AGENTS.md) |
 | 调用工作台 HTTP、MCP、A2A，定位协议问题 | [本机接口手册](INTERFACES.md) |
 | 带走进行中的调查、历史、资料、训练权重 | [工作区迁移与恢复](MIGRATION.md) |
 | 对照已有业务结果、查看演示与已知边界 | [验收记录](ACCEPTANCE.md)、[课程对照](CURRICULUM.md)、[Git 调查指南](GIT_AGENT.md)、[面试演示稿](../INTERVIEW.md) |
 
 ## 1. 取得代码和工具
 
-在 macOS 或 Linux 终端执行下面的命令。Windows 使用 WSL2 的 Linux 终端，仓库和 Python 环境均放在该发行版中。工作区租约使用 Unix 的 `fcntl`，启动脚本和独立框架也使用 POSIX 路径。WSL2 的 Chrome 验收需要可由 Linux 直接运行的 Chrome。
+在 macOS 或 Linux 终端执行下面的命令。Windows 使用 WSL2 的 Linux 终端及 Linux Python。项目位于 Windows 挂载目录时，可把虚拟环境放在 WSL 的 Linux 文件系统，并在项目中用 `.venv`、`.strata-envs` 链接保留既有入口。Git 对象读取用 selector 监听子进程管道，原生 Windows 会报 `WinError 10038`；Studio 工作区租约使用 Unix 的 `fcntl`，启动脚本和独立框架也使用 POSIX 路径。WSL2 的 Chrome 验收需要可由 Linux 直接运行的 Chrome。
 
 ```sh
 git clone https://github.com/glimjoe/strata-agent-studio.git
@@ -68,6 +72,8 @@ PIP_CONSTRAINT="$PWD/docs/environments/macos-arm64-py313-camel.txt" \
 
 其他平台运行 `.venv/bin/python scripts/framework_envs.py all`，让 pip 选择对应发行包。打开已有工作台时刷新页面，确认研究策略菜单包含这两项。主环境记录为 NumPy 2.5.5、PyTorch 2.15.0、MCP 1.30.0、LangGraph 1.2.24 和 AutoGen AgentChat 0.7.4。独立 SDK 分别为 AgentScope 1.0.10 与 CAMEL 0.2.90。依赖声明与快照可直接对照。[主依赖](../requirements-studio.txt) · [Mac 环境快照](environments/) · [独立环境安装器](../scripts/framework_envs.py)
 
+WSL2／Ubuntu 24.04、Python 3.12.3 的已验收版本另见 [主环境快照](environments/wsl2-ubuntu24.04-py312-studio.txt)、[AgentScope 快照](environments/wsl2-ubuntu24.04-py312-agentscope.txt) 和 [CAMEL 快照](environments/wsl2-ubuntu24.04-py312-camel.txt)。重建这一版本时，先从 Linux CPU 索引安装 `torch==2.15.0+cpu`，再将对应快照作为 pip constraints 安装主依赖和独立 A2A 客户端；隔离环境的用法与上面的 Mac 示例一致，替换快照路径即可。本机目录、启动方式和验收结果见 [WSL2 运行记录](ACCEPTANCE.md#2026-11-28-wsl2-运行与完整本地验收)。
+
 ## 3. 启动并验证一项研究
 
 从仓库根目录启动，全局参数 `--state` 放在子命令前。完整工作室默认研究自身，可通过 `studio --repo /path/to/project` 研究另一个已有提交的 Git 仓库。
@@ -97,6 +103,16 @@ curl -fsS -H 'Content-Type: application/json' \
 `overview.configured=true` 表示服务读到了密钥。要验证新机账户权限，在研究台选择 ReAct 与 OpenAI，让它“调用 commit_history，指出最近的一次提交”，在轨迹核对模型名 `gpt-6.1-terra`、推理强度 `high`、工具结果、token 用量和引文。此操作会向 OpenAI 发送选入上下文的资料，按自己的账户计费。公开演示与本地策略可独立运行。
 
 ## 4. 开始修改与回归
+
+协作人数与检查范围按[任务流程](AGENT_WORKFLOW.md)选择。简单文档直接完成，纯验证没有候选就结束；不要为固定角色链额外创建实现交接或重复报告。
+
+非平凡改动前先按 [项目协作规则](../AGENTS.md) 检索并写或更新决策笔记。方案落地时，笔记与代码同批转为已实现；机械性小改不立笔记。修改笔记后从项目根目录运行：
+
+```sh
+npm run verify-notes
+```
+
+笔记工具需要 Node.js 22.6+，使用内置类型擦除，无需 `npm install`。CI 独立运行同一校验入口；应用启动与 Python 依赖安装方式保持原有流程。
 
 ```sh
 git switch -c feature/my-change

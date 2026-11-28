@@ -924,6 +924,8 @@ function travel() {
     money = input("900", "number"),
     start = input(new Date().toLocaleDateString("en-CA"), "date"),
     provider = backend();
+  Object.assign(days, { min: 1, max: 5, step: 1, required: true });
+  Object.assign(money, { min: 1, max: 100000, step: 1, required: true });
   const source = select(
     { fixture: "离线情景 · 成都 / 杭州", live: "实时地理、天气与住宿" },
     "fixture",
@@ -932,24 +934,26 @@ function travel() {
     "行程约束",
     field("目的地", city),
     box("grid equal", field("出发日期", start), field("天数（1–5）", days)),
-    field("预计总预算（人民币）", money),
+    field("预计总预算（1–100000 元）", money),
     field("地点来源", source),
     field("行程说明引擎", provider),
     box(
       "actions",
       btn(
         "规划行程 →",
-        () =>
-          submit({
+        () => {
+          if (!days.reportValidity() || !money.reportValidity()) return;
+          return submit({
             kind: "travel",
             city: city.value,
             question: city.value + "旅行计划",
-            days: Number(days.value),
-            money: Number(money.value),
+            days: days.valueAsNumber,
+            money: money.valueAsNumber,
             start: start.value,
             backend: provider.value,
             live_data: source.value === "live",
-          }),
+          });
+        },
         "primary",
       ),
     ),

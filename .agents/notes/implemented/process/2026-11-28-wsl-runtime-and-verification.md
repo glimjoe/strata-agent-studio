@@ -35,4 +35,4 @@ Status: implemented
 - Studio、Git、静态回放三类浏览器验收通过。发现的问题分别记录在 [训练等待](../testing/2026-11-28-training-browser-wait.md) 与 [检索响应顺序](../bug-fix/2026-11-28-latest-knowledge-search.md)，修复与回归同批落盘。
 - 本机服务在 localhost:8765 后台运行，Windows 端 local 研究 completed，含 4 条引用；独立 A2A SDK 和官方 MCP probe 均通过。
 - 用户填写 key.property 后仅检查加载布尔值。用户明确授权发送选中资料后，一次 1500 字符上下文的真实研究 completed，约 6.3 秒、1 条引用；未批量运行在线基准。
-- 原始结果和本机启动辅助脚本保存在被忽略的 .strata/setup/；公开的环境、命令、范围与已知限制见 docs/ACCEPTANCE.md。既有长行截断 issue #1 仍未修复。
+- 原始结果和本机启动辅助脚本保存在被忽略的 .strata/setup/；公开的环境、命令、范围与已知限制见 docs/ACCEPTANCE.md。本次验收复现长行截断，后续修复见[知识长行切片](../bug-fix/2026-11-28-lossless-long-line-chunks.md)。

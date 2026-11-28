@@ -48,7 +48,7 @@ node tests/browser.mjs --replay
 
 `PYTHON` 只覆盖 Git／Studio 子进程解释器，回放本地服务器仍从 PATH 调用 `python3`。Studio 默认使用 `.venv/bin/python`，Git 演示默认使用 `python3`。Chrome 和应用均使用临时目录，脚本退出时清理；选择 headless Linux Chrome 时还需满足该机器的 Chrome 运行条件。
 
-普通页面检查默认等待 12 秒，CPU 训练完成使用独立的 90 秒上限，并继续校验检查点预测和注意力矩阵。知识页面还会受控延迟默认检索响应，确认它不能覆盖用户后来发出的查询结果。
+普通页面检查默认等待 12 秒，CPU 训练完成使用独立的 90 秒上限，并继续校验检查点预测和注意力矩阵。知识页面导入长行并查询尾部词，同时受控延迟默认检索响应，确认最新查询的结果保留。旅行页面验证空值、小数和越界值提示对应字段且运行数不增加，并提交两组边界值及默认值完成离线行程。[长行切片](https://github.com/glimjoe/strata-agent-studio/issues/1) · [旅行表单](https://github.com/glimjoe/strata-agent-studio/issues/4)
 
 浏览器验收使用本地策略，不证明 OpenAI、Crossref 或实时旅行服务可用。额外给无参数命令传一个文件路径可以保存 Git 演示截图，这是该分支的独立可选参数。
 
@@ -88,4 +88,4 @@ git diff --check
 
 先核实输入、环境、当前提交以及是否已有同题 issue。提交问题时保留最小复现、预期／实际、错误或结构化输出、受影响路径和建议验收条件。用合成资料代替个人数据库、真实密钥及私人对话。
 
-当前已复现的长行资料丢失见 [issue #1](https://github.com/glimjoe/strata-agent-studio/issues/1)，使用手册给出换行处理办法。回归完成后再更新问题状态和对应限制说明。
+`test_studio.py` 检查 1800／1801 字符边界、长短行混合、重复片段 ID 和尾部词检索，并使用合成 Git 提交验证行号及同一提交的旧索引升级。[长行回归](https://github.com/glimjoe/strata-agent-studio/issues/1)

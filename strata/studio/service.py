@@ -10,7 +10,7 @@ from pathlib import Path
 
 from ..store import pack
 from .db import Database
-from .knowledge import Knowledge
+from .knowledge import INDEX_FORMAT, Knowledge
 from .model import OpenAI
 from .tools import Registry
 from .research import Research, Cancelled, MODES
@@ -54,7 +54,11 @@ class Service:
                 "UPDATE studio_runs SET status='interrupted' WHERE status IN ('running','queued','cancelling')"
             )
         pinned = self.db.get("workspace", "index")
-        if not pinned or pinned.get("format") != 2 or pinned["sha"] != repo.head():
+        if (
+            not pinned
+            or pinned.get("format") != INDEX_FORMAT
+            or pinned["sha"] != repo.head()
+        ):
             self.reindex()
 
     def reindex(self):

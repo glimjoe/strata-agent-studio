@@ -58,4 +58,4 @@ wsl -d Ubuntu-24.04 -- python3 /mnt/d/knowledgeBase/strada/.strata/setup/start-s
 
 该辅助脚本属于本机运行材料。它在进程环境中使用已验证的宿主机代理，并绕过 localhost；没有更改全局代理或防火墙。换机需重建 Linux 环境，不能把入口链接当作环境备份。
 
-本次没有批量运行在线 BFCL、双向模型盲评或重新验收实时旅行／学术数据；[长行截断 issue #1](https://github.com/glimjoe/strata-agent-studio/issues/1) 仍待修复。上述检查覆盖已列出的路径，远端 CI 尚未运行。
+本次没有批量运行在线 BFCL、双向模型盲评或重新验收实时旅行／学术数据。上述检查覆盖已列出的路径，远端 CI 尚未运行。长行截断在本次 WSL2 验收中复现，后续修复和回归见[第一轮实现记录](qa/round-001-implementation.md)。

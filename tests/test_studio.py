@@ -1,3 +1,5 @@
+import os
+import subprocess
 import tempfile
 import time
 import unittest
@@ -67,6 +69,83 @@ class StudioTest(unittest.TestCase):
         pack = context_pack("test", self.s.kb.docs(), [], 700)
         self.assertLessEqual(pack["used_chars"], 700)
         self.assertFalse(any("key.property" == d["title"] for d in pack["sources"]))
+
+    def test_upload_preserves_long_lines_and_repeated_chunks(self):
+        title = "Long line regression"
+        for line in ("x" * 1800, "x" * 1801, "x" * 1800 + " tailuniquetoken"):
+            with self.subTest(length=len(line)):
+                rows = self.s.kb.upload(title, line)
+                self.assertEqual("".join(row["body"] for row in rows), line)
+                self.assertEqual(len(rows), 1 if len(line) == 1800 else 2)
+                self.assertEqual({r["source"] for r in rows}, {f"note:{title}#L1-1"})
+
+        self.s.kb.upload(title, "x" * 1790 + ' {"nearbyboundaryword": true}')
+        self.assertIn(
+            "nearbyboundaryword", self.s.kb.search("nearbyboundaryword")[0]["body"]
+        )
+
+        line = "x" * 3600 + " tailuniquetoken"
+        rows = self.s.kb.upload(
+            title, "short first\nshort second\n" + line + "\nshort last"
+        )
+        self.assertEqual(rows[0]["body"], "short first\nshort second")
+        self.assertEqual(rows[0]["source"], f"note:{title}#L1-2")
+        self.assertEqual("".join(row["body"] for row in rows[1:-1]), line)
+        self.assertEqual({r["source"] for r in rows[1:-1]}, {f"note:{title}#L3-3"})
+        self.assertEqual(rows[-1]["body"], "short last")
+        self.assertEqual(rows[-1]["source"], f"note:{title}#L4-4")
+        ids = {r["id"] for r in rows}
+        self.assertEqual(len(ids), len(rows))
+        self.assertEqual(
+            {r["id"] for r in self.s.kb.docs() if r["title"] == title}, ids
+        )
+        hit = self.s.kb.search("tailuniquetoken")[0]
+        self.assertIn("tailuniquetoken", hit["body"])
+        self.assertEqual(hit["source"], f"note:{title}#L3-3")
+
+    def test_git_index_keeps_long_lines_and_original_line_numbers(self):
+        name = "long-line.md"
+        line = "x" * 3600 + " gitlongtailtoken"
+        (self.repo.path / name).write_text(f"first\n{line}\nlast\n", encoding="utf-8")
+        git_env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        git_env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+        subprocess.run(
+            ["git", "add", "--", name], cwd=self.repo.path, env=git_env, check=True
+        )
+        subprocess.run(
+            [
+                "git", "-c", "user.name=Studio Test",
+                "-c", "user.email=test@example.invalid",
+                "-c", "commit.gpgsign=false",
+                "-c", f"core.hooksPath={os.devnull}",
+                "commit", "-qm", "Add long line fixture",
+            ],
+            cwd=self.repo.path,
+            env=git_env,
+            check=True,
+        )
+        idx = self.s.reindex()
+        prefix = f"git:{idx['sha']}:{name}"
+        rows = [r for r in self.s.kb.docs() if r["source"].startswith(prefix + "#")]
+        fragments = [r for r in rows if r["source"] == prefix + "#L2-L2"]
+        self.assertEqual(sum(len(r["body"]) for r in fragments), len(line))
+        self.assertEqual(len({r["id"] for r in fragments}), len(fragments))
+        self.assertEqual(
+            {r["source"] for r in rows}, {prefix + f"#L{i}-L{i}" for i in (1, 2, 3)}
+        )
+        hit = self.s.kb.search("gitlongtailtoken")[0]
+        self.assertEqual(hit["source"], prefix + "#L2-L2")
+        self.assertIn("gitlongtailtoken", hit["body"])
+
+        # Simulate the saved v2 index for this same commit before restarting.
+        legacy_row = next(r for r in fragments if r["body"] == line[:1800])
+        self.s.kb.replace("repo:" + idx["sha"], [legacy_row])
+        self.s.db.put("workspace", "index", dict(idx, format=2, chunks=1))
+        self.s.close()
+        self.s = Service(self.tmp.name, self.repo, model=OpenAI())
+        self.addCleanup(self.s.close)
+        self.assertEqual(self.s.db.get("workspace", "index"), idx)
+        self.assertEqual(self.s.kb.search("gitlongtailtoken")[0]["id"], hit["id"])
 
     def test_invalid_citations_fail(self):
         class Fabricator:

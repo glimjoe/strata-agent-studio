@@ -1,8 +1,12 @@
 import os
 import subprocess
 import tempfile
+import threading
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from unittest.mock import patch
 
 from strata.demo import demo_repo
 from strata.repository import Repository
@@ -215,6 +219,9 @@ class StudioTest(unittest.TestCase):
             self.s.submit({"backend": "openai", "mode": "simple", "question": "ReAct"})
         )
         self.assertEqual(r["status"], "failed")
+        before = self.s.db.events_after(r["id"])
+        self.assertNotIn("run.resumed", [e["action"] for e in before])
+        self.assertNotIn("checkpoint.replay", [e["action"] for e in before])
 
         class Recovered:
             key = True
@@ -232,11 +239,93 @@ class StudioTest(unittest.TestCase):
                 )
 
         self.s.model = Recovered()
+        request = r["request"]
         self.s.resume(r["id"])
         r = self.wait(r["id"])
         self.assertEqual(r["status"], "completed")
-        self.assertIn(
-            "checkpoint.replay", [e["action"] for e in self.s.db.events_after(r["id"])]
+        self.assertEqual(r["request"], request)
+        events = self.s.db.events_after(r["id"])
+        self.assertEqual(events[: len(before)], before)
+        boundary = events[len(before)]
+        self.assertEqual(boundary["action"], "run.resumed")
+        self.assertEqual(
+            boundary["data"], {"kind": "research", "replay": "matching_checkpoints"}
+        )
+        self.assertIn("checkpoint.replay", [e["action"] for e in events[len(before) + 1 :]])
+        self.assertEqual(events[-1]["action"], "run.completed")
+
+    def test_recovery_starts_once_after_concurrent_resume(self):
+        release_pool = threading.Event()
+        for _ in range(4):
+            self.s.pool.submit(release_pool.wait)
+        try:
+            rid = self.s.submit({"kind": "eval", "backend": "local"})
+            self.s.cancel(rid)
+        finally:
+            release_pool.set()
+        cancelled = self.wait(rid)
+        self.assertEqual(cancelled["status"], "cancelled")
+        before = self.s.db.events_after(rid)
+        self.assertEqual([e["action"] for e in before], ["run.cancelled"])
+
+        release_pool.clear()
+        for _ in range(4):
+            self.s.pool.submit(release_pool.wait)
+        try:
+            with ThreadPoolExecutor(max_workers=4) as callers:
+                together = threading.Barrier(4)
+
+                def resume():
+                    together.wait(timeout=5)
+                    return self.s.resume(rid)
+
+                calls = [callers.submit(resume) for _ in range(4)]
+                for call in calls:
+                    self.assertEqual(call.result()["status"], "queued")
+            self.assertEqual(self.s.db.events_after(rid), before)
+        finally:
+            release_pool.set()
+
+        complete = self.wait(rid)
+        self.assertEqual(complete["status"], "completed", complete["error"])
+        self.assertEqual(complete["request"], cancelled["request"])
+        self.assertEqual(self.s.resume(rid), complete)
+        events = self.s.db.events_after(rid)
+        self.assertEqual(events[: len(before)], before)
+        actions = [e["action"] for e in events]
+        self.assertEqual(actions[:3], ["run.cancelled", "run.resumed", "eval.case"])
+        self.assertEqual(actions.count("run.resumed"), 1)
+        self.assertEqual(actions[-1], "run.completed")
+        self.assertEqual(events[1]["data"], {"kind": "eval", "replay": "from_start"})
+
+    def test_recovery_cancelled_before_acquiring_training_lock(self):
+        train_lock = self.s.train_lock
+        waiting = threading.Event()
+
+        @contextmanager
+        def observe_lock():
+            waiting.set()
+            with train_lock:
+                yield
+
+        with patch.object(self.s, "train_lock", observe_lock()), train_lock:
+            rid = self.s.submit({"kind": "training", "backend": "local"})
+            self.assertTrue(waiting.wait(timeout=5))
+            self.s.cancel(rid)
+        self.assertEqual(self.wait(rid)["status"], "cancelled")
+        before = self.s.db.events_after(rid)
+
+        waiting.clear()
+        with patch.object(self.s, "train_lock", observe_lock()), train_lock:
+            self.s.resume(rid)
+            self.assertTrue(waiting.wait(timeout=5))
+            self.assertEqual(self.s.db.run(rid)["status"], "queued")
+            self.assertEqual(self.s.db.events_after(rid), before)
+            self.s.cancel(rid)
+        self.assertEqual(self.wait(rid)["status"], "cancelled")
+        self.assertEqual(
+            [e["action"] for e in self.s.db.events_after(rid)],
+            ["run.cancelled", "run.cancelled"],
         )
 
 

@@ -6,6 +6,7 @@ import re
 import json
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from pathlib import Path
 
 from ..store import pack
@@ -148,12 +149,18 @@ class Service:
                 (rid,),
             ).rowcount
         if changed:
-            self.pool.submit(self.work, rid)
+            self.pool.submit(self.work, rid, resumed=True)
         return self.db.run(rid)
 
-    def work(self, rid):
+    def work(self, rid, *, resumed=False):
         row = self.db.run(rid)
-        req = row["request"]
+        kind, req = row["kind"], row["request"]
+        recovery = None
+        if resumed:
+            recovery = {
+                "kind": kind,
+                "replay": "matching_checkpoints" if kind == "research" else "from_start",
+            }
 
         def trace(role, action, data):
             if self.db.run(rid)["status"] == "cancelling":
@@ -161,29 +168,23 @@ class Service:
             self.db.trace(rid, role, action, data)
 
         try:
-            with self.db.connect() as db:
-                ok = db.execute(
-                    "UPDATE studio_runs SET status='running' WHERE id=? AND status='queued'",
-                    (rid,),
-                ).rowcount
-            if not ok:
-                raise Cancelled()
-            if row["kind"] == "research":
-                result = Research(self, rid, req).execute()
-            elif row["kind"] == "travel":
-                from .travel import itinerary
+            with self.train_lock if kind == "training" else nullcontext():
+                if not self.db.claim_run(rid, recovery):
+                    raise Cancelled()
+                if kind == "research":
+                    result = Research(self, rid, req).execute()
+                elif kind == "travel":
+                    from .travel import itinerary
 
-                result = itinerary(self, req, trace)
-            elif row["kind"] == "training":
-                from .training import train
+                    result = itinerary(self, req, trace)
+                elif kind == "training":
+                    from .training import train
 
-                seed = req.get("seed", 17)
-                if type(seed) is not int or not 0 <= seed < 100000:
-                    raise ValueError("种子须为 0 至 99999 的整数")
-                with self.train_lock:
+                    seed = req.get("seed", 17)
+                    if type(seed) is not int or not 0 <= seed < 100000:
+                        raise ValueError("种子须为 0 至 99999 的整数")
                     result = train(self.directory, rid, seed, trace)
-            else:
-                if req.get("profile") == "bfcl":
+                elif req.get("profile") == "bfcl":
                     if req["backend"] != "openai":
                         raise ValueError("BFCL 模型评测需要 OpenAI 后端")
                     from .benchmarks import bfcl
@@ -193,7 +194,7 @@ class Service:
                     from .evaluation import evaluate
 
                     result = evaluate(self, req, trace)
-            trace("调度器", "run.completed", {"kind": row["kind"]})
+            trace("调度器", "run.completed", {"kind": kind})
             with self.db.connect() as db:
                 completed = db.execute(
                     "UPDATE studio_runs SET status='completed',result=? WHERE id=? AND status='running'",

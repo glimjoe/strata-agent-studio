@@ -35,6 +35,11 @@ const KIND = {
   training: "训练",
   eval: "评测",
 };
+const TRAINING_STAGES = [
+  ["initial", "训练前"],
+  ["sft", "监督微调"],
+  ["grpo", "GRPO"],
+];
 const OP = {
   plan: "任务规划",
   retrieve: "检索证据",
@@ -45,6 +50,7 @@ const OP = {
 };
 const ACT = {
   "run.started": "启动调查",
+  "run.resumed": "恢复尝试开始",
   "plan.created": "制定计划",
   "message.sent": "交接任务",
   "tool.call": "调用工具",
@@ -58,13 +64,18 @@ const ACT = {
   "review.completed": "完成审稿",
   "run.completed": "任务完成",
   "run.failed": "任务失败",
-  "checkpoint.replay": "恢复检查点",
+  "run.cancelled": "任务取消",
+  "checkpoint.replay": "复用检查点",
   "mcp.initialize": "协商 MCP 协议",
   "train.metric": "记录训练指标",
   "eval.case": "运行测试样例",
   "node.started": "启动节点",
   "node.completed": "节点完成",
   "itinerary.created": "生成行程",
+};
+const REPLAY = {
+  matching_checkpoints: "检查匹配的检查点",
+  from_start: "从任务入口重新执行",
 };
 const $ = (id) => document.getElementById(id),
   view = $("view");
@@ -461,6 +472,8 @@ function renderTrace(root, events) {
     const d = E("details"),
       s = E("summary");
     s.append(E("b", "", e.role + " · "), ACT[e.action] || e.action);
+    if (e.action === "run.resumed" && REPLAY[e.data.replay])
+      s.append(" · " + REPLAY[e.data.replay]);
     d.append(
       s,
       E("span", "code", "#" + e.seq + " " + fmt(e.at) + " · " + e.action),
@@ -468,6 +481,60 @@ function renderTrace(root, events) {
     );
     root.append(d);
   }
+}
+function trainingCases(result) {
+  const cases = new Map();
+  const stages = TRAINING_STAGES.map(([key, name]) => {
+    const rows = result[key]?.cases ?? [];
+    const byCase = new Map();
+    for (const row of rows) {
+      const id = JSON.stringify([row.prompt, row.expected]);
+      cases.set(id, row);
+      byCase.set(id, row);
+    }
+    return { name, byCase };
+  });
+  if (!cases.size) {
+    dialog("留出集逐题对照", P("此运行未保存逐题结果。"));
+    return;
+  }
+  const chooser = E("select"),
+    selection = box("");
+  for (const [id, row] of cases) chooser.add(new Option(row.prompt, id));
+  const show = () => {
+    const id = chooser.value,
+      sample = cases.get(id);
+    selection.replaceChildren(
+      P("提示词 " + sample.prompt),
+      P("期望动作 " + sample.expected.join(" → ")),
+      box(
+        "training-case-stages",
+        ...stages.map(({ name, byCase }) => {
+          const item = E("article"),
+            row = byCase.get(id);
+          item.append(E("h3", "", name));
+          if (row) {
+            item.append(
+              P("实际动作 " + row.actions.join(" → ")),
+              P("奖励 " + row.reward),
+              badge(row.pass ? "通过" : "未通过", row.pass ? "" : "warm"),
+            );
+          } else item.append(P("未保存此题结果"));
+          return item;
+        }),
+      ),
+    );
+  };
+  chooser.onchange = show;
+  show();
+  const items = [field("选择留出样例", chooser), selection];
+  const finalCases = result.grpo?.cases ?? [];
+  if (finalCases.length) {
+    const raw = E("details", "training-case-raw");
+    raw.append(E("summary", "", "查看 GRPO 全部逐题数据"), jsonBox(finalCases));
+    items.push(raw);
+  }
+  dialog("留出集逐题对照", ...items);
 }
 function renderOutcome(row, root) {
   const r = row.result;
@@ -514,15 +581,16 @@ function renderOutcome(row, root) {
     );
   } else if (row.kind === "training") {
     root.append(E("h3", "", "留出集任务成功率"));
-    for (const [k, name] of [
-      ["initial", "训练前"],
-      ["sft", "监督微调"],
-      ["grpo", "GRPO"],
-    ]) {
+    for (const [k, name] of TRAINING_STAGES) {
+      const success = r[k]?.success;
+      if (success === undefined) {
+        root.append(P(name + " 未保存成功率"));
+        continue;
+      }
       const m = E("meter");
       m.min = 0;
       m.max = 1;
-      m.value = r[k].success;
+      m.value = success;
       root.append(
         box("metricbar", name + " " + (m.value * 100).toFixed(1) + "%", m),
       );
@@ -536,7 +604,7 @@ function renderOutcome(row, root) {
           r.test_size +
           " 留出样例",
       ),
-      btn("查看逐题轨迹与奖励", () => dialog("留出集", jsonBox(r.grpo.cases))),
+      btn("查看逐题轨迹与奖励", () => trainingCases(r)),
     );
     const prompt = input("please inspect commit then act");
     root.append(
@@ -669,7 +737,10 @@ async function runView(id, token) {
     );
     stream.addEventListener("trace", (e) => {
       if (epoch === token) {
-        events.push(JSON.parse(e.data));
+        const event = JSON.parse(e.data);
+        if (event.action === "run.resumed" && row.status === "queued")
+          status.textContent = STATUS.running;
+        events.push(event);
         renderTrace(trace, events);
       }
     });

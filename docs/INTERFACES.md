@@ -47,6 +47,8 @@ curl -fsS "$BASE/studio/api/runs/$RID/export"
 | POST `/gaia-grade`、POST `/compare` | 前者传 `truth,predictions` 两段 JSONL 文本，字段分别是 task_id + Final answer / model_answer。后者传 `first,second` 两个同题已完成研究的 ID，会调用真实模型两次 |
 | POST `/mcp-probe`、POST `/agents` | 前者传 `{}` 实测 stdio；后者传 `id,name,url` 登记本地发现目录 |
 
+恢复尝试启动时，事件流追加 `run.resumed`。事件的 `data.kind` 是原任务类型。研究的 `data.replay` 为 `matching_checkpoints`，实际命中的步骤另发 `checkpoint.replay`。训练、旅行和评测的 `data.replay` 为 `from_start`。只被受理或在排队中取消的恢复尝试没有这条开始事件。
+
 Git 调查另用 `/git` 与 `/api/…`。它的会话 ID、乐观版本号和 `complete` 状态属于 Git 引擎，Studio 使用 `completed`。通过 CLI 打开 Studio 内的 Git 调查时，两者须指向同一个 Studio 子目录。[Git 调查指南](GIT_AGENT.md) · [路径与数据布局](MIGRATION.md)
 
 ## MCP、A2A 与低代码消费者

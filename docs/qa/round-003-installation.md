@@ -10,7 +10,7 @@
 - 新源码副本：`/mnt/d/knowledgeBase/strada/.strata/qa/round-003/installation/source`。使用本地项目根目录执行 `git clone --no-hardlinks --no-checkout`，随后对冻结提交执行 detached checkout；未以远端 `main` 替代未推送基线。
 - 主虚拟环境：`/tmp/strata-round003-install-20261128-1630`；没有复制或复用既有 `site-packages`。独立 CAMEL 环境：`/tmp/strata-round003-camel-20261128`。AgentScope 环境位于新源码副本的 `.strata-envs/agentscope`。
 - 系统：WSL Ubuntu 24.04 LTS、Python 3.12.3、Git 2.43.0。这里复用了已有 WSL 操作系统，不代表在新建或全新安装的操作系统上验证。
-- pip 缓存：默认目录 `/home/yangwei/.cache/pip`。安装日志显示 PyTorch wheel 和多个主依赖、独立框架依赖使用缓存；未复用任何已有虚拟环境。
+- pip 缓存：默认目录 `~/.cache/pip`。安装日志显示 PyTorch wheel 和多个主依赖、独立框架依赖使用缓存；未复用任何已有虚拟环境。
 - 安装网络使用 WSL 当前可用的 NAT 代理；对 PyTorch CPU wheel 索引的 HTTP 检查返回 200。未输出代理环境变量值。依赖安装联网；应用研究阶段没有调用在线模型、学术检索或实时资料。
 - 未读取 `key.property` 或任何个人密钥。Studio 启动时显式设置空 `OPENAI_API_KEY`，并将 `--key-file` 指向本轮不存在的文件。
 

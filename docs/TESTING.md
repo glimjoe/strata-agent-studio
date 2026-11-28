@@ -90,7 +90,9 @@ git diff --check
 
 第二轮新增恢复尝试和训练逐题对照的回归。`test_studio.py` 检查锁前取消、并发恢复及实际检查点复用；Studio 浏览器核对同 ID 恢复、重开持久边界、同题三阶段数值、错序与缺失结果，以及 390px 交互。验证来源和限制见 [第二轮独立验收](qa/round-002-acceptance.md)。
 
-第三轮在 WSL2 的新源码副本和新虚拟环境中运行 `test_research_extras.py`，四个真实 SDK 均执行 local 研究，7 项通过且无跳过。进程中断验证在隔离状态中实跑训练 `SIGTERM` 和受控研究 `SIGKILL`，同时核对重启后任务身份、恢复方式和持久化结果。本轮定向检查没有新增自动回归，覆盖边界和复验方法见 [安装记录](qa/round-003-installation.md) 和 [恢复记录](qa/round-003-recovery.md)。新的验收者实际复跑依赖检查、本地研究和训练 `SIGKILL` 恢复；SDK 独立复跑受审批限制，见 [独立验收](qa/round-003-acceptance.md)。
+第三轮在 WSL2 的新源码副本和新虚拟环境中运行 `test_research_extras.py`，四个真实 SDK 均执行 local 研究，7 项通过且无跳过。进程中断验证在隔离状态中实跑训练 `SIGTERM` 和受控研究 `SIGKILL`，同时核对重启后任务身份、恢复方式和持久化结果。本轮定向检查没有新增自动回归，覆盖边界和复验方法见 [安装记录](qa/round-003-installation.md) 和 [恢复记录](qa/round-003-recovery.md)。新的验收者实际复跑依赖检查、本地研究和训练 `SIGKILL` 恢复，见 [独立验收](qa/round-003-acceptance.md)。
+
+SDK 初次独立复跑受审批限制，后续在白名单环境、新 HOME、无外网命名空间及覆盖子进程的 strace 下获批补齐，原七项全部通过且无跳过。本项目 local 模式不调用模型分支，但 SDK tracing 可受环境影响；需要证明未外发时，分别核实项目分支、第三方配置、内核隔离与实际系统调用。方法与证据边界见[SDK 隔离复验](qa/round-003-sdk-followup.md)。
 
 针对 MCP 等待可使用标准库诊断入口 `scripts/diagnose_mcp.py`，在独立合成工作区运行顺序及有界并发请求，校验完整工具结果、记录逐次错误／耗时并检查专属子进程。传入的 `--state` 须是 MCP 实际数据库目录；错误目录的空进程统计无证明力。命令、样本与边界见 [#5 补充排查](qa/mcp-issue-005-followup.md)，受控无响应与默认 20 秒截止的真实 HTTP／stdio 验收见 [独立验收](qa/mcp-issue-005-acceptance.md)。
 

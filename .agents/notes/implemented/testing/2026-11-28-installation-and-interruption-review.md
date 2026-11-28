@@ -32,6 +32,6 @@ Status: implemented
 
 真实训练 `SIGTERM` 后从头训练完成，受控研究 `SIGKILL` 后复用实际落盘的 `search_sources` 检查点并执行剩余步骤。审核者另起状态复验训练中断，并核对安装与研究收据。见 [恢复记录](../../../../docs/qa/round-003-recovery.md) 和 [必要性审核](../../../../docs/qa/round-003-triage.md)。
 
-Sol 交付提交为 `522dbd4d53caeb07861b6b6e13b0972a20aa5793`，只变更文档和笔记。新的 Terra 独立检出该提交，实际通过三套依赖检查、本地研究及训练 SIGKILL 后的恢复与预测。SDK 的额外独立复跑被自动审批拒绝，未执行；原 Luna 七项成功日志和源码经过核对，不表述为该验收者重新执行。
+Sol 交付提交为 `522dbd4d53caeb07861b6b6e13b0972a20aa5793`，只变更文档和笔记。新的 Terra 独立检出该提交，实际通过三套依赖检查、本地研究及训练 SIGKILL 后的恢复与预测。SDK 初次额外独立复跑被自动审批拒绝，当时只核对原 Luna 日志和源码；后续在新受限命令正常审批后补齐，原七项全部通过且无跳过，见[隔离复验方法](2026-11-28-isolated-local-sdk-verification.md)。原拒绝保留为历史事实。
 
-本轮有 12 篇笔记通过门禁。文档与实际执行边界见 [文档整合](../../../../docs/qa/round-003-implementation.md)、[独立验收](../../../../docs/qa/round-003-acceptance.md) 和 [第三轮总报告](../../../../docs/qa/round-003.md)。
+原收尾有 12 篇笔记通过门禁；SDK 补验后共 13 篇。文档与实际执行边界见 [文档整合](../../../../docs/qa/round-003-implementation.md)、[独立验收](../../../../docs/qa/round-003-acceptance.md) 和 [第三轮总报告](../../../../docs/qa/round-003.md)。

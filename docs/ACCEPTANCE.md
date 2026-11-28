@@ -92,4 +92,4 @@ wsl -d Ubuntu-24.04 -- python3 /mnt/d/knowledgeBase/strada/.strata/setup/start-s
 
 真实 CPU 训练经 `SIGTERM`、重启和人工恢复后，从头训练完成，产出的权重可用于预测。受控 `SIGKILL` 后的 local 研究复用了已落盘的 `search_sources` 检查点，并执行了中断前尚未完成的 `commit_history`。两项均保留原任务 ID、输入和固定 HEAD，10 个本轮 SQLite 数据库的完整性检查通过。审核者在独立状态复跑了训练中断。测试范围限于记录的安装和中断路径，未覆盖全新操作系统、浏览器、全量套件及在线模型。见 [恢复记录](qa/round-003-recovery.md)、[必要性审核](qa/round-003-triage.md) 和 [第三轮总报告](qa/round-003.md)。
 
-新的独立验收者检出文档交付提交 `522dbd4d53caeb07861b6b6e13b0972a20aa5793`，实际通过三套依赖检查、本地研究及训练 `SIGKILL` 后的恢复和预测。SDK 的独立七项复跑被自动审批拒绝，仅核对此前成功日志与源码，不记为独立重跑通过。应用、测试、脚本和依赖没有变更。见 [第三轮独立验收](qa/round-003-acceptance.md)。
+新的独立验收者检出文档交付提交 `522dbd4d53caeb07861b6b6e13b0972a20aa5793`，实际通过三套依赖检查、本地研究及训练 `SIGKILL` 后的恢复和预测。SDK 初次独立复跑被自动审批拒绝，原记录保留于[第三轮独立验收](qa/round-003-acceptance.md)。后续经源码审计、隔离网络与追踪器负对照，再以新受限命令正常申请审批，七项全部通过、无跳过，原测试未修改，本次没有观察到外发。见[SDK 隔离复验](qa/round-003-sdk-followup.md)。应用、测试、脚本和依赖没有变更。

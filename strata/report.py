@@ -87,10 +87,12 @@ def present(store, s):
 def markdown(s):
     r = report(s)
     lines = ["# Strata · 版本调查", "", s["question"], "", r["summary"], "",
-             f"- 会话 `{s['id']}`", f"- 固定 HEAD `{s['head']}`",
-             f"- 观察目标 `{s['target']['spec'] if s['target'] else '待确认'}`",
-             f"- 第一父链快照 {r['read']} / {r['total']}，可比较边 {r['comparable']}",
-             f"- 状态 `{s['status']}`"]
+             f"- 会话 `{s['id']}`", f"- 固定 HEAD `{s['head']}`"]
+    if s.get("repository_id"):
+        lines.append("- 分支 " + (s.get("branch") or "未知"))
+    lines += [f"- 观察目标 `{s['target']['spec'] if s['target'] else '待确认'}`",
+              f"- 第一父链快照 {r['read']} / {r['total']}，可比较边 {r['comparable']}",
+              f"- 状态 `{s['status']}`"]
     if s["truncated"]:
         lines.append("- 只覆盖可见历史窗口，更早历史待查。")
     lines += ["", "## 变化证据", ""]

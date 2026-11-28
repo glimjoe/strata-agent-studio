@@ -17,12 +17,14 @@ unittest 成功应以最终 `OK` 及跳过数量为准；`eval` 应显示四个�
 | [test_cli.py](../tests/test_cli.py) | 非演示仓库上的跨进程 ask → resume → report → verify |
 | [test_studio.py](../tests/test_studio.py) | 本地六种模式、工作流输入类型与环、资料替换与上下文预算、引用校验、A2A 幂等、小镇记忆隔离、研究检查点恢复 |
 | [test_research_extras.py](../tests/test_research_extras.py) | GAIA 格式对齐与边界、低代码导出、ANP 登记发现、四个真实研究框架 |
+| [test_repository_workspaces.py](../tests/test_repository_workspaces.py) | 认证 Git HTTP、完整历史、固定提交、PAT 替换和密钥丢失、更新失败保留、中断限时、跨仓库请求与协议隔离 |
 
 只复验受影响的模块时，可使用以下单文件入口；具体修改与检查的对应关系见 [开发指南](DEVELOPMENT.md#4-开始修改与回归)。
 
 ```sh
 .venv/bin/python -m unittest discover -s tests -p 'test_studio.py' -v
 .venv/bin/python -m unittest discover -s tests -p 'test_research_extras.py' -v
+.venv/bin/python -m unittest discover -s tests -p 'test_repository_workspaces.py' -v
 ```
 
 框架用例通过 `skipUnless` 检查依赖：LangGraph、AutoGen 检查主环境包，AgentScope、CAMEL 检查隔离解释器。`OK (skipped=…)` 表示这些路径没有执行。主依赖和两个隔离环境都齐备后，应分别看到四个框架用例为 `ok`；解释器存在但包损坏会实际失败。
@@ -35,6 +37,7 @@ unittest 成功应以最终 `OK` 及跳过数量为准；`eval` 应显示四个�
 
 ```sh
 PYTHON="$PWD/.venv/bin/python" node tests/browser.mjs --studio
+PYTHON="$PWD/.venv/bin/python" node tests/browser.mjs --repositories
 PYTHON="$PWD/.venv/bin/python" node tests/browser.mjs
 node tests/browser.mjs --replay
 ```
@@ -42,6 +45,7 @@ node tests/browser.mjs --replay
 | 入口 | 启动方式与覆盖 |
 | --- | --- |
 | `--studio` | 启动临时 Studio；研究与 SSE、工作流、资料导入、离线旅行 MCP、小镇、评测、CPU 训练与权重预测、协议页和移动宽度 |
+| `--repositories` | 启动合成 Git smart HTTP 与 Studio；添加两个认证仓库、分支拉取、单选切换、在途 SSE 隔离、导出与 Git 链接、返回历史及 390px 宽度 |
 | 无参数 | 启动合成 Git 演示；证据选择、导出、暂停／单步／继续、歧义确认、历史、移动宽度及 JS 异常 |
 | `--replay` | 用 `python3 -m http.server` 提供 `docs/`；验证三份静态回放、逐步播放和移动宽度 |
 | `--replay URL` | 对指定的已部署静态页面运行同一套回放检查 |
@@ -84,7 +88,7 @@ git diff --check
 
 笔记校验需要 Node.js 22.6+，无需 `npm install`，依次检查目录／链接、文件格式和归档封印。完整约定见 [笔记规则](../.agents/notes/AGENTS.md)。
 
-[Verify Studio 工作流](../.github/workflows/verify.yml) 中的 `verify` 使用 Ubuntu、Python 3.13、Node.js 22，安装主依赖，执行全部 unittest、Git `eval`、Studio 与 Git 浏览器验收。AgentScope/CAMEL 的隔离环境、独立 A2A SDK、真实 OpenAI、实时外部数据及静态回放不由这个任务自动覆盖。`verify-notes` 是独立任务，使用 PR 基线或 push 前提交检查归档只增不改。
+[Verify Studio 工作流](../.github/workflows/verify.yml) 中的 `verify` 使用 Ubuntu、Python 3.13、Node.js 22，安装主依赖，执行全部 unittest、Git `eval`、Studio、仓库管理与 Git 浏览器验收。AgentScope/CAMEL 的隔离环境、独立 A2A SDK、真实 OpenAI、实时外部数据及静态回放不由这个任务自动覆盖。`verify-notes` 是独立任务，使用 PR 基线或 push 前提交检查归档只增不改。
 
 ## 发现问题与记录证据
 

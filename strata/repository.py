@@ -17,13 +17,20 @@ class Repository:
         self.path = Path(path).expanduser().resolve()
         if not self.path.is_dir():
             raise GitError("仓库目录不存在")
-        self.path = Path(os.fsdecode(self.git("rev-parse", "--show-toplevel").rstrip(b"\n")))
+        self.bare = False
+        self.bare = self.git("rev-parse", "--is-bare-repository").strip() == b"true"
+        flag = "--absolute-git-dir" if self.bare else "--show-toplevel"
+        self.path = Path(os.fsdecode(self.git("rev-parse", flag).rstrip(b"\n")))
+
+    def environment(self):
+        return {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
 
     def git(self, *args, limit=512_000, prefix=False):
-        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        env = self.environment()
         env.update(GIT_OPTIONAL_LOCKS="0", GIT_NO_LAZY_FETCH="1", GIT_NO_REPLACE_OBJECTS="1",
                    GIT_TERMINAL_PROMPT="0", LC_ALL="C")
-        cmd = ["git", "--literal-pathspecs", "--no-pager", "-C", str(self.path), *args]
+        location = "--git-dir" if self.bare else "-C"
+        cmd = ["git", "--literal-pathspecs", "--no-pager", location, str(self.path), *args]
         with subprocess.Popen(cmd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                               stderr=subprocess.DEVNULL) as proc, selectors.DefaultSelector() as sel:
             try:
@@ -51,6 +58,10 @@ class Repository:
 
     def head(self):
         return self.git("rev-parse", "--verify", "HEAD^{commit}").decode().strip()
+
+    def branch(self):
+        ref = self.git("rev-parse", "--symbolic-full-name", "HEAD").decode().strip()
+        return ref.removeprefix("refs/heads/") if ref.startswith("refs/heads/") else None
 
     def history(self, head, window):
         raw = self.git("log", "--first-parent", "--no-show-signature", "-z",

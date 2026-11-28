@@ -27,6 +27,30 @@ TERMINAL = {"failed", "completed", "interrupted", "cancelled"}
 MCP_PROBE_TIMEOUT_SECONDS = 20
 
 
+def catalog(h, workspaces, path, post, data):
+    if path == "/studio/api/repositories":
+        if post:
+            h.reply(201, workspaces.add(
+                data.get("provider"), data.get("url"), data.get("pat"), data.get("allow_http")
+            ))
+        else:
+            h.reply(200, workspaces.list())
+        return True
+    match = re.fullmatch(r"/studio/api/repositories/([0-9a-f]{32})/(branches|checkout|pat)", path)
+    if match:
+        identity, action = match.groups()
+        if action == "branches" and not post:
+            h.reply(200, workspaces.branches(identity))
+        elif action == "checkout" and post:
+            h.reply(202, workspaces.checkout(identity, data.get("branch")))
+        elif action == "pat" and post:
+            h.reply(200, workspaces.replace_pat(identity, data.get("pat")))
+        else:
+            raise KeyError()
+        return True
+    return False
+
+
 def sse(handler, db, rid, after):
     db.run(rid)
     handler.send_response(200)
@@ -72,6 +96,8 @@ async def probe(service):
             str(service.repo.path),
             "--state",
             str(service.directory),
+            "--head",
+            service.repo.head(),
         ],
         cwd=str(WEB.parents[2]),
     )
@@ -96,9 +122,9 @@ async def probe(service):
     raise TimeoutError
 
 
-def handle(h, service, path, post, data):
+def handle(h, service, path, post, data, *, scope=""):
     db = service.db
-    base = "http://" + h.headers["Host"]
+    base = "http://" + h.headers["Host"] + scope
     if not post and path in ("/integrations/openapi.json", "/integrations/n8n.json"):
         from .integrations import api_schema, n8n_workflow
 
@@ -173,11 +199,16 @@ def handle(h, service, path, post, data):
         return q.get(name, [fallback])[0]
 
     if route == "overview" and not post:
+        with service.indexed() as snapshot:
+            index = db.get("workspace", "index")
         result = {
-            "repo": service.repo.path.name,
+            "repo": service.binding.name,
+            "repository_id": snapshot.repository_id,
+            "repository_provider": service.binding.provider,
             "repository_url": service.repository_url,
-            "head": service.repo.head(),
-            "index": db.get("workspace", "index"),
+            "branch": snapshot.branch,
+            "head": snapshot.head,
+            "index": index,
             "modes": [m for m in MODES if m not in EXTERNAL or python_for(m).exists()],
             "model": MODEL,
             "effort": EFFORT,
@@ -208,6 +239,7 @@ def handle(h, service, path, post, data):
         if not post and action is None:
             result = db.run(rid)
         elif not post and action == "events":
+            db.run(rid)
             result = db.events_after(rid, int(arg("after", "0")))
         elif not post and action == "export":
             row = db.run(rid)
@@ -223,6 +255,9 @@ def handle(h, service, path, post, data):
                 200,
                 "# "
                 + row["request"]["question"]
+                + "\n\n"
+                + "- 分支 " + (row["request"].get("branch") or "未知")
+                + "\n- 固定 HEAD " + row["request"]["head"]
                 + "\n\n"
                 + body
                 + "\n\n"
@@ -248,12 +283,14 @@ def handle(h, service, path, post, data):
         else:
             raise KeyError()
     elif route == "search" and not post:
-        result = service.kb.search(arg("q"), 8)
+        with service.indexed() as snapshot:
+            result = service.kb.search(arg("q"), 8, head=snapshot.head)
     elif route == "documents" and not post:
-        result = [
-            {k: d[k] for k in ("id", "title", "source", "origin")}
-            for d in service.kb.docs()
-        ]
+        with service.indexed() as snapshot:
+            result = [
+                {k: d[k] for k in ("id", "title", "source", "origin")}
+                for d in service.kb.docs(snapshot.head)
+            ]
     elif route == "documents" and post:
         result = service.kb.upload(data.get("title"), data.get("body"))
     elif route == "reindex" and post:

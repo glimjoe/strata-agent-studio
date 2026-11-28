@@ -1,6 +1,7 @@
 "use strict";
 const NAV = {
   research: ["◈", "研究台"],
+  repositories: ["▱", "仓库管理"],
   workflow: ["⌘", "工作流"],
   knowledge: ["▤", "知识与记忆"],
   travel: ["⌖", "旅行规划"],
@@ -79,6 +80,10 @@ const REPLAY = {
 };
 const $ = (id) => document.getElementById(id),
   view = $("view");
+const scope = location.pathname.match(/^(\/w\/[0-9a-f]{32})\//)?.[1] || "";
+const catalog = "/studio/api/repositories";
+$("gitWorkbench").href = scope + "/git";
+if (scope) $("studioHome").href = scope + "/studio";
 let home,
   stream = null,
   epoch = 0,
@@ -171,7 +176,7 @@ function fail(err) {
   $("error").textContent = err.message || String(err);
 }
 async function api(route, data, raw = false) {
-  const path = raw ? route : "/studio/api/" + route;
+  const path = raw ? route : scope + "/studio/api/" + route;
   const res = await fetch(
     path,
     data === undefined
@@ -242,18 +247,16 @@ function sourceRow(s) {
     let href = null;
     if (/^https?:\/\//.test(s.source)) href = s.source;
     const git = /^git:([a-f0-9]{40,64})(?::(.+?)#(L\d+-L\d+))?$/.exec(s.source);
-    if (git && home.repository_url)
+    if (git && home.repository_url) {
+      const prefix = home.repository_url + (home.repository_provider === "gitlab" ? "/-" : "");
+      const lines = home.repository_provider === "gitlab" ? git[3]?.replace("-L", "-") : git[3];
       href = git[2]
-        ? home.repository_url +
-          "/blob/" +
-          git[1] +
-          "/" +
-          git[2].split("/").map(encodeURIComponent).join("/") +
-          "#" +
-          git[3]
-        : home.repository_url + "/commit/" + git[1];
+        ? prefix + "/blob/" + git[1] + "/" +
+          git[2].split("/").map(encodeURIComponent).join("/") + "#" + lines
+        : prefix + "/commit/" + git[1];
+    }
     if (/^run:[a-f0-9]{32}$/.test(s.source))
-      href = "/git?run=" + s.source.slice(4);
+      href = scope + "/git?run=" + s.source.slice(4);
     if (href) {
       const a = E("a", "link", "打开原始来源 ↗");
       a.href = href;
@@ -263,6 +266,135 @@ function sourceRow(s) {
     }
     dialog(s.title, E("div", "chip", s.id), E("p", "result", s.body), footer);
   });
+}
+async function repositories(token) {
+  const provider = select({ github: "GitHub 公开仓库", gitlab: "GitLab" }, "github");
+  const url = input("", "url");
+  url.placeholder = "https://github.com/org/project";
+  const pat = input("", "password");
+  pat.autocomplete = "new-password";
+  const confirm = input("", "checkbox");
+  const patField = field("GitLab PAT（read_repository）", pat);
+  const httpField = label("确认向 HTTP GitLab 以明文传输 PAT", confirm);
+  const list = box("repo-list");
+  const branchChoices = new Map();
+
+  function updateFields() {
+    const gitlab = provider.value === "gitlab";
+    patField.hidden = !gitlab;
+    httpField.hidden = !gitlab || !/^http:\/\//i.test(url.value.trim());
+    url.placeholder = gitlab
+      ? "https://gitlab.example/group/project"
+      : "https://github.com/org/project";
+    if (httpField.hidden) confirm.checked = false;
+  }
+  provider.onchange = updateFields;
+  url.oninput = updateFields;
+  updateFields();
+
+  const add = btn("添加仓库", async () => {
+    const data = { provider: provider.value, url: url.value.trim() };
+    if (provider.value === "gitlab") {
+      data.pat = pat.value;
+      data.allow_http = confirm.checked;
+    }
+    pat.value = "";
+    await api(catalog, data, true);
+    url.value = "";
+    updateFields();
+    await refresh();
+  }, "primary");
+
+  function entryCard(entry) {
+    const radio = input("", "radio");
+    radio.name = "active-repository";
+    radio.checked = entry.id === home.repository_id;
+    radio.disabled = !entry.active;
+    radio.onchange = () => location.assign("/w/" + entry.id + "/studio");
+    const name = E("label", "repo-name");
+    name.append(radio, E("h2", "", entry.name));
+    const result = box("card repo-entry", name);
+    if (entry.url) result.append(P(entry.url));
+    const active = entry.active;
+    if (active) {
+      result.append(
+        E("p", "repo-ref", "分支 " + (active.branch ?? "未知") + " · " + active.head),
+        E("p", "repo-path", active.checkout_path),
+      );
+    }
+    if (entry.provider === "local") {
+      result.append(P("启动仓库"));
+      return result;
+    }
+    if (entry.has_pat) result.append(P("已保存 GitLab PAT"));
+    const job = entry.operation;
+    const running = job?.status === "running";
+    const status = E("p", "repo-status", job
+      ? (running ? "正在拉取" : job.status === "completed" ? "拉取完成" : "拉取失败") +
+        " · " + job.branch + (job.error ? " · " + job.error : "")
+      : "尚未拉取");
+    status.setAttribute("role", "status");
+    result.append(status);
+    const endpoint = catalog + "/" + entry.id;
+    const browse = btn("读取分支", async () => {
+      const { branches } = await api(endpoint + "/branches", undefined, true);
+      branchChoices.set(entry.id, {
+        branches,
+        selected: branches.includes(active?.branch) ? active.branch : branches[0],
+      });
+      result.replaceWith(entryCard(entry));
+    });
+    browse.disabled = running;
+    const actions = box("actions", browse);
+    if (entry.provider === "gitlab") {
+      const replace = btn("替换 PAT", () => {
+        const next = input("", "password");
+        next.autocomplete = "new-password";
+        dialog("替换 " + entry.name + " 的 PAT", field("新 GitLab PAT", next),
+          btn("保存 PAT", async () => {
+            const data = { pat: next.value };
+            next.value = "";
+            await api(endpoint + "/pat", data, true);
+            $("details").close();
+            await refresh();
+          }, "primary"));
+      });
+      replace.disabled = running;
+      actions.append(replace);
+    }
+    result.append(actions);
+    const choices = branchChoices.get(entry.id);
+    if (choices?.branches.length) {
+      const branch = select(Object.fromEntries(choices.branches.map(name => [name, name])), choices.selected);
+      branch.onchange = () => choices.selected = branch.value;
+      const pull = btn(active ? "拉取并更新" : "拉取代码", async () => {
+        await api(endpoint + "/checkout", { branch: branch.value }, true);
+        await refresh();
+      }, "primary");
+      branch.disabled = pull.disabled = running;
+      result.append(box("actions", field("Git 分支", branch), pull));
+    } else if (choices) result.append(P("远端没有可选分支。"));
+    return result;
+  }
+  let timer;
+  async function refresh() {
+    clearTimeout(timer);
+    const entries = await api(catalog, undefined, true);
+    if (epoch !== token) return;
+    list.replaceChildren(...entries.map(entryCard));
+    if (entries.some(e => e.operation?.status === "running"))
+      timer = setTimeout(() => {
+        if (epoch === token) refresh().catch(fail);
+      }, 750);
+  }
+  view.append(
+    heading("仓库管理", "选择仓库进入工作区，选择分支后拉取代码。"),
+    box("grid two repo-layout", list,
+      card("添加远程仓库",
+        field("托管平台", provider), field("仓库地址", url),
+        patField, httpField, box("actions", add))),
+  );
+  await refresh();
 }
 function section(t, tail) {
   return box("sectionhead", E("h2", "", t), tail);
@@ -706,7 +838,7 @@ async function runView(id, token) {
       );
     if (row.status === "completed") {
       const a = E("a", "link", "导出报告 ↓");
-      a.href = "/studio/api/runs/" + id + "/export";
+      a.href = scope + "/studio/api/runs/" + id + "/export";
       a.download = "";
       controls.append(a);
       if (row.kind === "research")
@@ -725,6 +857,7 @@ async function runView(id, token) {
   reg();
   view.append(
     heading(KIND[row.kind] + "运行", row.request.question, status),
+    P("分支 " + (row.request.branch ?? "未知") + " · 固定 HEAD " + row.request.head),
     controls,
     section("运行详情", E("span", "folio", id.slice(0, 9))),
     box("grid two", card("结果", out), card("执行轨迹", trace)),
@@ -733,7 +866,7 @@ async function runView(id, token) {
   renderTrace(trace, events);
   if (["queued", "running", "cancelling"].includes(row.status)) {
     stream = new EventSource(
-      "/studio/api/runs/" + id + "/stream?after=" + (events.at(-1)?.seq || 0),
+      scope + "/studio/api/runs/" + id + "/stream?after=" + (events.at(-1)?.seq || 0),
     );
     stream.addEventListener("trace", (e) => {
       if (epoch === token) {
@@ -1327,10 +1460,10 @@ function benchmarks() {
 }
 function connectorLinks() {
   const a = E("a", "link", "下载 n8n 工作流");
-  a.href = "/integrations/n8n.json";
+  a.href = scope + "/integrations/n8n.json";
   a.download = "";
   const b = E("a", "link", "下载 OpenAPI 工具定义");
-  b.href = "/integrations/openapi.json";
+  b.href = scope + "/integrations/openapi.json";
   b.download = "";
   return card(
     "低代码连接",
@@ -1380,14 +1513,14 @@ function protocol() {
         btn("查看 Agent Card", async () =>
           show(
             "Agent Card",
-            await api("/.well-known/agent-card.json", undefined, true),
+            await api(scope + "/.well-known/agent-card.json", undefined, true),
           ),
         ),
         btn("发送研究任务", async () =>
           show(
             "A2A 任务",
             await api(
-              "/a2a/research",
+              scope + "/a2a/research",
               {
                 jsonrpc: "2.0",
                 id: 1,
@@ -1413,7 +1546,7 @@ function protocol() {
         P("从 well-known 目录发现本地智能体，读取能力描述及其交互接口。"),
         btn("发现服务", async () => {
           const items = await api(
-            "/.well-known/agent-descriptions",
+            scope + "/.well-known/agent-descriptions",
             undefined,
             true,
           );
@@ -1497,6 +1630,7 @@ async function render() {
       }),
     );
     if (page === "run") await runView(id, token);
+    else if (page === "repositories") await repositories(token);
     else if (page === "knowledge") await knowledge(token);
     else if (page === "workflow") workflow();
     else if (page === "travel") travel();

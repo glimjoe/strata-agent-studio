@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import re
 from functools import lru_cache
 from pathlib import Path
 
@@ -13,16 +14,24 @@ from .tools import Registry
 from .travel import TravelService
 
 
-def create(repo_path, state):
+def create(repo_path, state, *, head=None, repository_id=None, branch=None):
     server = FastMCP("Strata Studio")
     repo = Repository(repo_path)
+    if head is not None and (
+        not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", head)
+        or repo.git("rev-parse", "--verify", head + "^{commit}").decode().strip() != head
+    ):
+        raise ValueError("MCP 所需的固定提交不可用")
     db = Database(state)
     kb = Knowledge(db)
     registry = Registry(db, kb, repo)
 
     def call(name, args):
         return json.dumps(
-            registry.call(name, args, head=repo.head(), scope="workspace"),
+            registry.call(
+                name, args, head=head or repo.head(), scope="workspace",
+                repository_id=repository_id, branch=branch,
+            ),
             ensure_ascii=False,
         )
 
@@ -65,7 +74,7 @@ def create(repo_path, state):
 
     @server.resource("strata://workspace")
     def workspace() -> str:
-        return json.dumps({"repo": repo.path.name, "head": repo.head()})
+        return json.dumps({"repo": repo.path.name, "head": head or repo.head()})
 
     @server.prompt()
     def research(topic: str) -> str:
@@ -78,5 +87,10 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--repo", required=True)
     p.add_argument("--state", type=Path, required=True)
+    p.add_argument("--head")
+    p.add_argument("--repository-id")
+    p.add_argument("--branch")
     args = p.parse_args()
-    create(args.repo, args.state).run(transport="stdio")
+    create(
+        args.repo, args.state, head=args.head, repository_id=args.repository_id, branch=args.branch
+    ).run(transport="stdio")

@@ -10,6 +10,8 @@
 
 日常操作见[工作室使用手册](docs/USER_GUIDE.md)，启动参数、后端与联网条件见[配置参考](docs/CONFIGURATION.md)，各类检查及覆盖边界见[测试指南](docs/TESTING.md)。
 
+在[仓库管理](docs/REPOSITORIES.md)页连接公开 GitHub 或使用 PAT 的自建 GitLab，获取分支并将代码拉到部署目录 `repos/`。列表单选框切换独立任务空间，同一仓库的分支共享任务历史与资料。
+
 ## 启动
 
 需要 Git、Python 3.11–3.13 和 curl。以下命令适用于 macOS 和 Linux。
@@ -44,6 +46,7 @@ python3 scripts/framework_envs.py all
 
 | 页面 | 可执行能力 |
 | --- | --- |
+| 仓库管理 | GitHub/GitLab 连接、分支列表、拉取与更新、PAT 替换、多个仓库的任务空间切换 |
 | 研究台 | 直接回答、ReAct、Plan-and-Solve、Reflection、多角色团队、工作流、LangGraph、AutoGen、AgentScope 和 CAMEL 驱动研究；原生 Responses 工具回传、来源校验、取消与检查点恢复、追问、报告导出 |
 | 知识与记忆 | 索引提交快照，导入与更新文本；BM25、基于语料 SVD 的 LSA 和倒数排名融合；工作记忆及三类持久记忆 |
 | 工作流 | 添加算子、连接依赖、保存和载入图、JSON 导入导出、拓扑和输入类型检查、沿边传递证据 |

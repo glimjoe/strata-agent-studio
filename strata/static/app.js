@@ -1,5 +1,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
+const scope = location.pathname.match(/^(\/w\/[0-9a-f]{32})\//)?.[1] || "";
+if (scope) document.querySelector(".brand").href = scope + "/studio";
 const labels = {locating:"定位目标",needs_target:"待确认",planning:"制定计划",scanning:"调查中",complete:"调查完成"};
 let workspace, run, selected = null, playing = false, cycle = 0, points = [], viewToken = 0;
 const node = (tag, cls, text) => {
@@ -22,7 +24,7 @@ function showError(err) {
 }
 async function api(path, body) {
   const options = body === undefined ? {} : {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)};
-  const res = await fetch(path, options);
+  const res = await fetch(scope + path, options);
   const json = await res.json();
   if (!res.ok) throw new Error(json.error || "连接失败");
   $("error").hidden = true;
@@ -58,7 +60,8 @@ function render() {
   $("session").hidden = false;
   $("question").textContent = run.question.replaceAll("`","");
   $("target").textContent = run.target?.spec || "正在定位观察目标";
-  $("pin").textContent = "固定 HEAD · " + run.head.slice(0,9);
+  $("pin").textContent = "固定 HEAD · " + run.head.slice(0,9) +
+    (workspace.repository_id ? " · 分支 " + (run.branch ?? "未知") : "");
   $("status").textContent = labels[run.status];
   const r = run.report;
   if (selected === null || !run.observations[selected]) {
@@ -83,7 +86,7 @@ function render() {
     b.append(node("span","change-label",c.label), desc, node("span","arrow","↗"));
     return b;
   }));
-  $("export").href = "/api/runs/" + run.id + "/report.md";
+  $("export").href = scope + "/api/runs/" + run.id + "/report.md";
   $("eventCount").textContent = run.events.length + " 步";
   $("events").replaceChildren(...[...run.events].reverse().map(e => {
     const li = node("li");

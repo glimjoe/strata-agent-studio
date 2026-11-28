@@ -17,7 +17,7 @@ ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascri
           "/style.css": ("style.css", "text/css")}
 
 
-def serve(store, repo, *, port, model, demo, launch=False, studio=None):
+def serve(store, repo, *, port, model, demo, launch=False, studio=None, workspaces=None):
     class Handler(BaseHTTPRequestHandler):
         def reply(self, status, body, media="application/json", filename=None):
             if media == "application/json":
@@ -50,32 +50,52 @@ def serve(store, repo, *, port, model, demo, launch=False, studio=None):
                 if origin and origin != "http://" + self.headers["Host"]:
                     return self.reply(403, {"error": "请求来源不匹配"})
                 path = urlsplit(self.path).path
+                scope, workspace_id = "", None
+                if path == "/w" or path.startswith("/w/"):
+                    scoped = re.fullmatch(r"(/w/([0-9a-f]{32}))(/.*)", path)
+                    if not scoped or workspaces is None:
+                        raise KeyError()
+                    scope, workspace_id, path = scoped.groups()
                 if mutating:
                     if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
                         return self.reply(415, {"error": "请求需为 JSON"})
                     length = int(self.headers.get("Content-Length", "0"))
-                    if not 1 <= length <= (65536 if studio else 16384):
+                    if not 1 <= length <= (65536 if studio or workspaces else 16384):
                         return self.reply(413, {"error": "请求长度不合法"})
                     data = json.loads(self.rfile.read(length))
                     if not isinstance(data, dict):
                         raise ValueError("请求必须是对象")
                 else:
                     data = {}
-                if studio:
-                    from .studio.http import handle
-                    if handle(self,studio,path,mutating,data):
+                if workspaces:
+                    from .studio.http import catalog
+                    if not scope and catalog(self, workspaces, path, mutating, data):
                         return
+                active = workspaces.resolve(workspace_id) if workspaces else studio
+                if active:
+                    from .studio.http import handle
+                    if handle(self, active, path, mutating, data, scope=scope):
+                        return
+                git_repo, git_store = (active.repo, active.db) if active else (repo, store)
                 if not mutating and path in ASSETS:
                     name, media = ASSETS[path]
                     return self.reply(200, (STATIC / name).read_bytes(), media)
                 if not mutating and path == "/api/workspace":
-                    return self.reply(200, {"name": repo.path.name, "path": str(repo.path),
-                        "head": repo.head(), "demo": demo, "model": model, "questions": QUESTIONS if demo else [],
-                        "recent": store.recent(repo.path)})
+                    if workspaces:
+                        with active.binding.capture() as snapshot:
+                            result = {"name": active.binding.name, "head": snapshot.head,
+                                      "repository_id": snapshot.repository_id, "branch": snapshot.branch}
+                    else:
+                        result = {"name": git_repo.path.name, "head": git_repo.head()}
+                    return self.reply(200, result | {"path": str(git_repo.path),
+                        "demo": demo, "model": model, "questions": QUESTIONS if demo else [],
+                        "recent": git_store.recent(git_repo.path)})
                 if mutating and path == "/api/runs":
-                    state = engine.start(store, repo, data.get("question"), target=data.get("target"),
-                                         model=model, window=data.get("window", 64))
-                    return self.reply(201, present(store, state))
+                    options = {"target": data.get("target"), "model": model, "window": data.get("window", 64)}
+                    state = active.start_git(data.get("question"), **options) if active else engine.start(
+                        git_store, git_repo, data.get("question"), **options
+                    )
+                    return self.reply(201, present(git_store, state))
                 match = re.fullmatch(r"/api/runs/([a-f0-9]{32})(?:/(step|target|report\.md))?", path)
                 if not match:
                     raise KeyError()
@@ -83,16 +103,16 @@ def serve(store, repo, *, port, model, demo, launch=False, studio=None):
                 if mutating and type(data.get("version")) is not int:
                     raise ValueError("缺少检查点版本")
                 if mutating and action == "step":
-                    state = engine.step(store, rid, data["version"], repo.path)
+                    state = engine.step(git_store, rid, data["version"], git_repo.path)
                 elif mutating and action == "target":
-                    state = engine.choose(store, rid, data.get("target"), data["version"], repo.path)
+                    state = engine.choose(git_store, rid, data.get("target"), data["version"], git_repo.path)
                 elif not mutating and action in (None, "report.md"):
-                    state = store.read(rid, repo.path)
+                    state = git_store.read(rid, git_repo.path)
                     if action:
                         return self.reply(200, markdown(state), "text/markdown", "strata-" + rid[:8] + ".md")
                 else:
                     raise KeyError()
-                self.reply(200, present(store, state))
+                self.reply(200, present(git_store, state))
             except (BrokenPipeError,ConnectionResetError):
                 return
             except KeyError:

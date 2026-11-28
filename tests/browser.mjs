@@ -1,6 +1,7 @@
 // Optional end-to-end test. Node 22+ and Chrome are used only for this check.
 import {replayBrowser} from "./replay-browser.mjs";
 import {studioBrowser} from "./studio-browser.mjs";
+import {repositoryBrowser} from "./repository-browser.mjs";
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
 import {once} from "node:events";
@@ -37,12 +38,22 @@ function start(command, args) {
 }
 
 try {
-  const studio=process.argv[2]==="--studio", replay=process.argv[2]==="--replay";
-  let url;
+  const studio=process.argv[2]==="--studio", replay=process.argv[2]==="--replay",
+    repositories=process.argv[2]==="--repositories";
+  let url, repositoryUrls, releaseRepositoryRun;
   if(replay && process.argv[3]) url=process.argv[3];
   else if(replay) {
     const log=start("python3",["-u","-m","http.server","0","--bind","127.0.0.1","--directory","docs"]);
     url=await until(()=>{const m=log().match(/port (\d+)/);return m?"http://127.0.0.1:"+m[1]:null;},"replay server");
+  }else if(repositories){
+    const log = start(process.env.PYTHON || join(root,".venv/bin/python"), [
+      "-B", "-c", "import runpy; runpy.run_path('tests/repository_fixture.py', run_name='__main__')",
+      join(tmp,"repositories"),
+    ]);
+    const fixture = await until(()=>log().split("\n").find(line=>line.startsWith('{"urls":')),"Git HTTP fixture");
+    repositoryUrls = JSON.parse(fixture).urls;
+    releaseRepositoryRun = () => writeFile(join(tmp,"repositories","release-browser-run"), "");
+    url = await until(()=>log().match(/^http:\/\/127\.0\.0\.1:\d+$/m)?.[0],"repository Studio server");
   }else{
     const serverLog = start(process.env.PYTHON || (studio ? join(root,".venv/bin/python") : "python3"),
       ["-B","strata.py","--state",join(tmp,"data"),...(studio?["studio","--key-file",join(tmp,"unused")]:["demo"]),"--port","0"]);
@@ -83,7 +94,10 @@ try {
   await send("Page.enable");
   await send("Emulation.setDeviceMetricsOverride",{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
   await send("Page.navigate",{url});
-  if(replay){await replayBrowser({send,evaluate,waitPage,click,errors});}else if(studio){await studioBrowser({send,evaluate,waitPage,click,errors});}else{
+  if(replay){await replayBrowser({send,evaluate,waitPage,click,errors});}
+  else if(studio){await studioBrowser({send,evaluate,waitPage,click,errors});}
+  else if(repositories){await repositoryBrowser({send,evaluate,waitPage,click,errors,repositoryUrls,releaseRepositoryRun});}
+  else{
   await waitPage("document.querySelector('#changes')?.children.length === 3");
   assert.equal(await evaluate("document.querySelector('#trajectory').textContent"),"60 → 5 → 60 → 5");
   assert.equal(await evaluate("document.querySelector('#snapshots').children.length"),9);

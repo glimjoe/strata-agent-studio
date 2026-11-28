@@ -91,7 +91,7 @@ class Registry:
             if web or name != "search_papers"
         ]
 
-    def call(self, name, args, *, head, scope, web=False):
+    def call(self, name, args, *, head, scope, web=False, repository_id=None, branch=None):
         if name not in CATALOG or (name == "search_papers" and not web):
             raise ValueError("工具不在本次运行的目录中")
         keys = CATALOG[name][1]["required"]
@@ -123,6 +123,8 @@ class Registry:
                 "追踪 " + args["target"],
                 target=args["target"],
                 head=head,
+                repository_id=repository_id,
+                branch=branch,
             )
             s = engine.advance(self.db, s, 132)
             r = report(s)

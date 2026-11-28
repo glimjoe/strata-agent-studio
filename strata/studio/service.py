@@ -1,14 +1,13 @@
 """One durable coordinator per workspace. Workers publish replayable events."""
 
 import fcntl
-import hashlib
-import re
 import json
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import nullcontext
-from pathlib import Path
+from contextlib import contextmanager, nullcontext
+from dataclasses import asdict
 
+from .. import engine
 from ..store import pack
 from .db import Database
 from .knowledge import INDEX_FORMAT, Knowledge
@@ -17,12 +16,16 @@ from .tools import Registry
 from .research import Research, Cancelled, MODES
 from .town import Town
 from .workflow import DEFAULT, order
+from .workspaces import LocalWorkspace
+
+
+TRAINING_LOCK = threading.Lock()
 
 
 class Service:
-    def __init__(self, state, repo, key_file=None, model=None):
-        suffix = hashlib.sha256(str(repo.path).encode()).hexdigest()[:12]
-        self.directory = Path(state) / "studio" / suffix
+    def __init__(self, state, repo, key_file=None, model=None, *, binding=None):
+        self.binding = binding or LocalWorkspace(state, repo)
+        self.directory = self.binding.directory
         self.directory.mkdir(parents=True, exist_ok=True)
         self.lease = (self.directory / "worker.lock").open("a")
         try:
@@ -34,36 +37,39 @@ class Service:
             ) from None
         self.db = Database(self.directory)
         self.repo = repo
-        try:
-            remote = repo.git("remote", "get-url", "origin").decode().strip()
-        except ValueError:
-            remote = ""
-        match = re.fullmatch(
-            r"(?:https://github\.com/|git@github\.com:)([\w.-]+/[\w.-]+?)(?:\.git)?",
-            remote,
-        )
-        self.repository_url = "https://github.com/" + match[1] if match else None
+        self.repository_url = self.binding.repository_url
         self.model = model or OpenAI(key_file)
         self.kb = Knowledge(self.db)
         self.tools = Registry(self.db, self.kb, repo)
         self.town = Town(self.db, self.model)
         self.pool = ThreadPoolExecutor(max_workers=4)
         self.protocol_lock = threading.RLock()
-        self.train_lock = threading.Lock()
+        self.train_lock = TRAINING_LOCK
         with self.db.connect() as db:
             db.execute(
                 "UPDATE studio_runs SET status='interrupted' WHERE status IN ('running','queued','cancelling')"
             )
-        pinned = self.db.get("workspace", "index")
-        if (
-            not pinned
-            or pinned.get("format") != INDEX_FORMAT
-            or pinned["sha"] != repo.head()
-        ):
-            self.reindex()
+        with self.indexed():
+            pass
+
+    def _index(self, head):
+        return self.db.put("workspace", "index", self.kb.index_repo(self.repo, head))
+
+    @contextmanager
+    def indexed(self):
+        with self.binding.capture() as snapshot:
+            pinned = self.db.get("workspace", "index")
+            if not pinned or pinned.get("format") != INDEX_FORMAT or pinned["sha"] != snapshot.head:
+                self._index(snapshot.head)
+            yield snapshot
 
     def reindex(self):
-        return self.db.put("workspace", "index", self.kb.index_repo(self.repo))
+        with self.binding.capture() as snapshot:
+            return self._index(snapshot.head)
+
+    def start_git(self, question, **options):
+        with self.binding.capture() as snapshot:
+            return engine.start(self.db, self.repo, question, **asdict(snapshot), **options)
 
     def close(self):
         self.pool.shutdown(wait=True)
@@ -105,9 +111,6 @@ class Service:
             )
             if k in req
         }
-        head = self.repo.head()
-        if self.db.get("workspace", "index")["sha"] != head:
-            self.db.put("workspace", "index", self.kb.index_repo(self.repo, head))
         safe.update(
             question=question,
             mode=mode,
@@ -115,7 +118,6 @@ class Service:
             budget=budget,
             web=req.get("web") is True,
             live_data=req.get("live_data") is True,
-            head=head,
             scope="workspace",
         )
         if "parent" in safe:
@@ -130,8 +132,10 @@ class Service:
             graph = req.get("graph", DEFAULT)
             order(graph)
             safe["graph"] = graph
-        rid = self.db.start_run(kind, safe)
-        self.pool.submit(self.work, rid)
+        with self.indexed() as snapshot:
+            safe.update(asdict(snapshot))
+            rid = self.db.start_run(kind, safe)
+            self.pool.submit(self.work, rid)
         return rid
 
     def cancel(self, rid):

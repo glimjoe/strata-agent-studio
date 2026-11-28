@@ -1,5 +1,7 @@
 # 可复验的交付证据
 
+下表保留原交付环境中的实测结果。各入口的依赖和覆盖边界见 [测试指南](TESTING.md)，本次源码与文档核对结果记录在文末。
+
 | 项目 | 已观察到的结果 | 复跑位置 |
 | --- | --- | --- |
 | OpenAI | 官方模型列表包含 gpt-6.1-terra，真实 Responses 会话以 high 强度返回原生函数调用，工具结果回传后生成带引文报告 | 本机研究台，选择 ReAct 与 Terra |
@@ -14,3 +16,46 @@
 | 公开页面 | 浏览器只读取公开的精选样例 JSON。运行中的模型、SQLite 和私钥留在用户机器上 | [GitHub Pages](https://glimjoe.github.io/strata-agent-studio/) |
 
 GAIA 提供评分格式兼容性，仅用自建输入验证了数字、列表和文本归一化，未分发或评测受限官方题集。低代码导出提供工作流与工具定义，当前验收覆盖本机 HTTP 连接；上线具体 Dify、Coze 或 n8n 实例需要该实例的网络可达性和权限。
+
+## 2026-11-28 源码与文档核对
+
+核对基线为 `c4c76bd1f8372190e6893c868ba42e4ffe1e3e0c`，运行环境为原生 Windows、Python 3.11.15、Node.js 24.12.0。此次补充使用手册、配置参考和测试指南，参数和行为对照 CLI、任务协调器、前端、索引器及现有测试。
+
+- `strata.py --help` 与 `studio --help` 可执行，启动参数与新增配置表一致。
+- `test_agent.py` 的 4 项独立 ProbeTest 通过；其余 11 项在创建 Repository 时因 Windows selector 的管道限制报 `WinError 10038`。`test_cli.py` 与 Git `eval` 同样受此限制，未取得完整通过结果。
+- 随后在本机已有的 WSL2／Ubuntu 24.04 中补跑 Git `eval`，Python 3.12.3 下四个案例全部通过。WSL 已有 Git、curl、Node.js 24.19.0 和虚拟环境支持，PyPI 请求返回 HTTP 200；其当前 Python 尚未安装项目主依赖，也未读取到 OpenAI 环境变量。
+- 用真实 Knowledge、Database 和临时 SQLite 复现：1816 字符单行输入只保存 1800 字符；换行后尾部标记保留。问题提交为 [issue #1](https://github.com/glimjoe/strata-agent-studio/issues/1)。
+- 新增与更新文档中的 61 个本地链接及锚点检查通过，最小工作流 JSON 通过实际图校验器，GAIA JSONL 字段通过实际评分器。`npm run verify-notes` 的三项校验与 `git diff --check` 通过。
+
+上述初始文档核对没有重跑完整 Studio、浏览器或真实模型验收；后续 WSL2 验证记录如下，文首的既有成绩保持原交付证据的范围。
+
+## 2026-11-28 WSL2 运行与完整本地验收
+
+本机使用现有 Ubuntu 24.04／WSL2、Python 3.12.3、Node.js 24.19.0、Chrome for Testing 158.0.8127.88。主环境为 CPU PyTorch 2.15.0+cpu、NumPy 2.5.5、MCP 1.30.0、LangGraph 1.2.24、AutoGen 0.7.4；隔离环境分别安装 AgentScope 1.0.10、CAMEL 0.2.90，独立 A2A 客户端为 0.3.26。
+
+| 验证 | 本次结果 |
+| --- | --- |
+| 三个环境 `pip check` | 均无依赖冲突；版本快照位于 [environments](environments/) 的三份 wsl2 文件 |
+| 完整 unittest | 30 项通过、0 跳过，四个真实框架用例均执行；实际用时约 27.5 秒 |
+| Git `eval` | 4/4 案例通过 |
+| Studio 浏览器 | 通过研究、事件、工作流、知识、旅行 MCP、小镇、评测、检查点预测、协议及移动宽度检查，约 29.1 秒 |
+| Git 浏览器／静态回放 | 两类均通过，分别约 6.2 秒、3.4 秒 |
+| 独立 A2A SDK | 发现、研究任务、artifact 和按 ID 回读通过；SDK 提示旧 A2AClient 接口将来弃用 |
+| MCP probe | 完成初始化并发现 6 个工具及 strata://workspace，commit_history 调用通过 |
+| 持续运行的本地服务 | Windows 端通过 localhost:8765 完成 local 研究，返回 completed 和 4 条引用 |
+| 真实模型小范围验证 | 经用户明确授权后，使用配置文件完成一次 simple 研究；约 6.3 秒，1 条引用，用量 input 856／output 141 |
+| 实际 CPU 训练 | 本地 API 训练完成，约 14.8 秒；同一 24 项留出集依次命中 0、14、16 项 |
+
+排查并修正两处验收问题：训练首次运行超过通用的 12 秒等待，只将训练步骤上限改为 90 秒；知识检索旧响应可覆盖新结果，使用请求序号只接受最新响应。后者的受控响应顺序场景在修复前失败、修复后通过，跟踪于 [issue #2](https://github.com/glimjoe/strata-agent-studio/issues/2)。修复和回归测试目前保留在本地工作区。
+
+本机代码位于 `D:\knowledgeBase\strada`，WSL 路径为 `/mnt/d/knowledgeBase/strada`。环境文件在 `~/.local/share/strata/strada-wsl-envs/`，项目的 `.venv`、`.strata-envs` 为入口链接。个人配置为被 Git 忽略的 `key.property`，采用 `OPENAI_API_KEY=` 格式；只核对加载状态，不记录密钥。
+
+服务后台保持运行于 `http://localhost:8765`。本机启动辅助脚本、PID、日志与各项原始测试输出位于被忽略的 `.strata/setup/`。需要重新启动且原进程已结束时，可在 PowerShell 执行：
+
+```powershell
+wsl -d Ubuntu-24.04 -- python3 /mnt/d/knowledgeBase/strada/.strata/setup/start-studio.py
+```
+
+该辅助脚本属于本机运行材料。它在进程环境中使用已验证的宿主机代理，并绕过 localhost；没有更改全局代理或防火墙。换机需重建 Linux 环境，不能把入口链接当作环境备份。
+
+本次没有批量运行在线 BFCL、双向模型盲评或重新验收实时旅行／学术数据；[长行截断 issue #1](https://github.com/glimjoe/strata-agent-studio/issues/1) 仍待修复。上述检查覆盖已列出的路径，远端 CI 尚未运行。

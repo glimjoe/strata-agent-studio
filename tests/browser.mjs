@@ -77,7 +77,7 @@ try {
     if(result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
     return result.result.value;
   }
-  const waitPage = (expr) => until(()=>evaluate(expr),expr);
+  const waitPage = (expr, ms) => until(()=>evaluate(expr),expr,ms);
   const click = s => evaluate("document.querySelector("+JSON.stringify(s)+").click()");
   await send("Runtime.enable");
   await send("Page.enable");

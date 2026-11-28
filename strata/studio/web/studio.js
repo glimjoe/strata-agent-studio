@@ -707,8 +707,11 @@ async function knowledge(token) {
       ),
       hits,
     );
+    let searchVersion = 0;
     async function find() {
+      const version = ++searchVersion;
       const rows = await api("search?q=" + encodeURIComponent(query.value));
+      if (version !== searchVersion) return;
       hits.replaceChildren(...rows.map(sourceRow));
       if (!rows.length) hits.append(P("没有匹配资料。"));
     }

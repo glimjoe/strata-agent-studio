@@ -14,11 +14,12 @@ export async function studioBrowser({
         JSON.stringify(t) +
         ").click()",
     );
-  const pageText = (t) =>
+  const pageText = (t, ms) =>
     waitPage(
       "document.querySelector('#view').textContent.includes(" +
         JSON.stringify(t) +
         ")",
+      ms,
     );
   const nav = async (key, title) => {
     await evaluate("location.hash=" + JSON.stringify(key));
@@ -53,13 +54,35 @@ export async function studioBrowser({
   await evaluate(
     "document.querySelector('#view input').value='Browser evidence';document.querySelector('#view textarea').value='browser proof fixture archive'",
   );
+  await evaluate(`
+    window.__strataFetch = window.fetch;
+    window.fetch = async (...args) => {
+      const response = await window.__strataFetch(...args);
+      if (String(args[0]) === '/studio/api/search?q=ReAct') {
+        await new Promise(resolve => { window.__releaseSearch = resolve; });
+      }
+      return response;
+    };
+  `);
   await byText("切分并索引");
   await pageText("混合检索");
+  await waitPage("typeof window.__releaseSearch === 'function'");
   await evaluate(
     "document.querySelector('#view input').value='fixture archive'",
   );
   await byText("检索");
   await pageText("Browser evidence");
+  await evaluate(`
+    window.__releaseSearch();
+    window.fetch = window.__strataFetch;
+    delete window.__strataFetch;
+    delete window.__releaseSearch;
+    new Promise(resolve => setTimeout(resolve, 0));
+  `);
+  assert.ok(
+    await evaluate("document.querySelector('#view').textContent.includes('Browser evidence')"),
+    "A stale default search must not replace the latest query results",
+  );
   await nav("travel", "行程约束");
   await byText("规划行程 →");
   await pageText("生成行程");
@@ -79,7 +102,7 @@ export async function studioBrowser({
   await pageText("8 / 8 通过");
   await nav("labs", "策略训练");
   await byText("运行 SFT → GRPO");
-  await pageText("加载检查点预测");
+  await pageText("加载检查点预测", 90000);
   await byText("预测动作");
   await waitPage("!!document.querySelector('#details[open] canvas.attention')");
   await byText("查看数值");

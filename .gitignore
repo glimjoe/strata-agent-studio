@@ -6,10 +6,10 @@ key.property
 .env
 .env.*
 !.env.example
-.venv/
+.venv
 node_modules/
 *.sqlite3*
 *.pem
 *.key
 
-.strata-envs/
+.strata-envs

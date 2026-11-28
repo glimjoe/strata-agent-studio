@@ -2,6 +2,8 @@
 
 Status: implemented
 
+适用范围：本篇保留首轮固定角色链与 pstack 安装、隔离和证据约定。固定链的默认地位已由[按任务范围协作](2026-11-28-task-sized-collaboration.md)部分取代，当前任务分工和触发方式以新决定为准。
+
 ## Problem
 
 用户要求五个 Luna 从用户视角体验 Strata，把 bug 和需求提交 GitHub，再由 Terra 判断必要性、Sol 实现、另一个 Terra 独立验收，并要求所有改动有文档。仅分配角色不能保证问题可复现、需求有验收标准、状态相互独立或文档同步。

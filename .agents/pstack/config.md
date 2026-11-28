@@ -38,17 +38,21 @@
 
 ## Runtime policy
 
+- workflow: [task-sized collaboration](../../docs/AGENT_WORKFLOW.md), not a mandatory round
+- simple changes: parent; no required subagent
+- targeted verification: 1-2 Luna and one independent Terra; no candidates means no triage or implementation handoff
+- coding: one Sol and one independent Terra; triage only if necessity or scope is unclear
+- full experience: five Luna only for explicitly scoped comprehensive checks
+- triggers: user requests and necessary checks inside an active authorized task; no scheduled or infinite background loop
+- completion: stop at the current done condition; queue unrelated candidates for later
 - maximum parallel children: 3
 - default arena candidates: 3
 - default review panel: 1
-- model routing: fresh child, fork_turns none, explicit configured model and effort
-- round ownership: parent dispatches all roles; children do not spawn further agents
-- experience: five distinct Luna user scenarios in bounded waves, all slices required
-- isolation: independent local state, browser profiles, ports, and output paths
-- implementation: one Sol owns accepted changes; reviewers do not edit application code
-- verification: independent Terra checks the original repro and acceptance criteria at an exact revision
-- documentation: every delivered change links an Issue, appropriate checks, and an accurate repository record
-- external writes: GitHub issues and issue comments in glimjoe/strata-agent-studio are authorized for this round
-- online application calls: local backend only unless separately authorized
-- publication: no automatic push, PR creation, or merge
-- effective scope: this project file overrides upstream global pstack config paths
+- model routing: fresh child, fork_turns none, explicit configured model and effort; report runtime uncertainty
+- ownership: parent dispatches; children do not delegate; separate writing paths
+- isolation: synthetic data and separate state; local by default, without assuming all SDK telemetry is disabled
+- verification: important results checked independently at an exact revision; relevant checks only
+- documentation: one primary report or existing issue with receipts; update affected manuals and non-trivial Agent Notes
+- external writes: existing task/session authorization only; configuration grants none
+- publication: no automatic push, PR, merge, or issue closure
+- effective scope: project guidance overrides upstream global defaults; not a scheduler

@@ -42,7 +42,7 @@ Strata Studio 是围绕 Hello-Agents 课程构建的本地智能体工作室。�
 
 LangGraph 和 AutoGen 在主环境编排。AgentScope 和 CAMEL 须先按开发指南安装，菜单根据独立解释器是否存在显示选项。这两个隔离进程把角色请求发给主进程，由主进程执行工具或调用模型。AutoGen、AgentScope 和 CAMEL 的 `framework.message` 可查看交接，四种框架均在 `framework.completed` 记录结束。
 
-这些执行规则来自研究实现和框架适配器。本地运行可核对执行路径和来源，OpenAI 路径的实际模型行为需要单独验证。[研究策略](../strata/studio/research.py) · [主进程框架](../strata/studio/frameworks.py) · [进程桥接](../strata/studio/bridge.py) · [隔离角色](../strata/studio/worker.py) · [Issue #6](https://github.com/glimjoe/strata-agent-studio/issues/6)
+这些执行规则来自研究模式表和框架适配器。本地运行可核对执行路径和来源，OpenAI 路径的实际模型行为需要单独验证。[研究模式表](../strata/studio/modes.py) · [共享研究步骤](../strata/studio/research.py) · [主进程框架](../strata/studio/frameworks.py) · [进程桥接](../strata/studio/bridge.py) · [隔离角色](../strata/studio/worker.py) · [Issue #6](https://github.com/glimjoe/strata-agent-studio/issues/6)
 
 ### 运行、取消、恢复与追问
 
@@ -63,6 +63,8 @@ LangGraph 和 AutoGen 在主环境编排。AgentScope 和 CAMEL 须先按开发�
 ## 知识与记忆
 
 在“添加文本资料”填写标题和正文，再点击“切分并索引”。标题最长 160 字符，正文须为 1–12000 字符的非空文本。相同标题（去除首尾空格）重新导入时替换旧切片；用正文中的独有词汇搜索，并打开来源核对是否导入完整。
+
+导入成功后，连着同一工作区的 MCP 客户端可以在原会话中再次调用 `search_sources` 读取新版。已完成报告保留当时引用的正文，恢复任务也可能重放当时保存的工具观察。
 
 导入和 Git 索引会将超过 1800 字符的长行分成多个片段，保留全部正文和原始行号。升级后，当前提交的旧 Git 索引在 Studio 启动时自动重建。之前导入的长行资料需要用原始正文和同一标题重新导入，才能检索此前丢失的尾部。[长行修复记录](https://github.com/glimjoe/strata-agent-studio/issues/1)
 

@@ -8,12 +8,12 @@ from contextlib import contextmanager, nullcontext
 from dataclasses import asdict
 
 from .. import engine
-from ..store import pack
 from .db import Database
 from .knowledge import INDEX_FORMAT, Knowledge
 from .model import OpenAI
 from .tools import Registry
-from .research import Research, Cancelled, MODES
+from .modes import MODES
+from .research import Research, Cancelled
 from .town import Town
 from .workflow import DEFAULT, order
 from .workspaces import LocalWorkspace
@@ -75,7 +75,7 @@ class Service:
         self.pool.shutdown(wait=True)
         self.lease.close()
 
-    def submit(self, req):
+    def submit(self, req, *, a2a_key=None):
         kind = req.get("kind", "research")
         if kind not in ("research", "travel", "eval", "training"):
             raise ValueError("未知任务类型")
@@ -134,9 +134,15 @@ class Service:
             safe["graph"] = graph
         with self.indexed() as snapshot:
             safe.update(asdict(snapshot))
-            rid = self.db.start_run(kind, safe)
-            self.pool.submit(self.work, rid)
+            rid = self.db.start_run(kind, safe, a2a_key=a2a_key)
+            self._dispatch(rid)
         return rid
+
+    def _dispatch(self, rid, **work_options):
+        try:
+            self.pool.submit(self.work, rid, **work_options)
+        except RuntimeError as exc:
+            self.db.finish_run(rid, "failed", error=str(exc)[:400], expected="queued")
 
     def cancel(self, rid):
         with self.db.connect() as db:
@@ -153,7 +159,7 @@ class Service:
                 (rid,),
             ).rowcount
         if changed:
-            self.pool.submit(self.work, rid, resumed=True)
+            self._dispatch(rid, resumed=True)
         return self.db.run(rid)
 
     def work(self, rid, *, resumed=False):
@@ -198,23 +204,8 @@ class Service:
                     from .evaluation import evaluate
 
                     result = evaluate(self, req, trace)
-            trace("调度器", "run.completed", {"kind": kind})
-            with self.db.connect() as db:
-                completed = db.execute(
-                    "UPDATE studio_runs SET status='completed',result=? WHERE id=? AND status='running'",
-                    (pack(result), rid),
-                ).rowcount
-            if not completed:
-                raise Cancelled()
+            self.db.finish_run(rid, "completed", result=result)
         except Exception as exc:
             status = "cancelled" if isinstance(exc, Cancelled) else "failed"
             reason = (str(exc) or type(exc).__name__)[:400]
-            self.db.trace(rid, "调度器", "run." + status, {"reason": reason})
-            with self.db.connect() as db:
-                db.execute(
-                    "UPDATE studio_runs SET status=?,error=? WHERE id=?",
-                    (status, reason, rid),
-                )
-        finally:
-            with self.db.wake:
-                self.db.wake.notify_all()
+            self.db.finish_run(rid, status, error=reason)

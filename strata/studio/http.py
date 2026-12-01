@@ -12,8 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 from . import protocols
 from .model import MODEL, EFFORT
 from .knowledge import np
-from .bridge import EXTERNAL, python_for
-from .research import MODES
+from .modes import MODES
 from .workflow import DEFAULT, KINDS, order
 
 WEB = Path(__file__).with_name("web")
@@ -201,6 +200,7 @@ def handle(h, service, path, post, data, *, scope=""):
     if route == "overview" and not post:
         with service.indexed() as snapshot:
             index = db.get("workspace", "index")
+        mode_labels = {key: mode.label for key, mode in MODES.items() if mode.available()}
         result = {
             "repo": service.binding.name,
             "repository_id": snapshot.repository_id,
@@ -209,7 +209,8 @@ def handle(h, service, path, post, data, *, scope=""):
             "branch": snapshot.branch,
             "head": snapshot.head,
             "index": index,
-            "modes": [m for m in MODES if m not in EXTERNAL or python_for(m).exists()],
+            "modes": list(mode_labels),
+            "mode_labels": mode_labels,
             "model": MODEL,
             "effort": EFFORT,
             "configured": bool(service.model.key),

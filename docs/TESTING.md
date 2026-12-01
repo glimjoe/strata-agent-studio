@@ -15,7 +15,7 @@ unittest 成功应以最终 `OK` 及跳过数量为准；`eval` 应显示四个�
 | --- | --- |
 | [test_agent.py](../tests/test_agent.py) | 固定 HEAD、回滚、第一父链、缺失与未知值、部分窗口、并发检查点；另有独立的目标解析、类型和 Ollama 响应校验 |
 | [test_cli.py](../tests/test_cli.py) | 非演示仓库上的跨进程 ask → resume → report → verify |
-| [test_studio.py](../tests/test_studio.py) | 本地六种模式、工作流输入类型与环、资料替换与上下文预算、引用校验、A2A 幂等、小镇记忆隔离、研究检查点恢复 |
+| [test_studio.py](../tests/test_studio.py) | 本地六种模式、临时注册模式与整数工具、工作流校验、长连接 MCP 读回替换资料、上下文与引用、小镇记忆、研究恢复、终态事件可见时取消、A2A 映射写失败回滚及并发和重启重试 |
 | [test_research_extras.py](../tests/test_research_extras.py) | GAIA 格式对齐与边界、低代码导出、ANP 登记发现、四个真实研究框架 |
 | [test_repository_workspaces.py](../tests/test_repository_workspaces.py) | 认证 Git HTTP、完整历史、固定提交、PAT 替换和密钥丢失、更新失败保留、中断限时、跨仓库请求与协议隔离 |
 
@@ -30,6 +30,8 @@ unittest 成功应以最终 `OK` 及跳过数量为准；`eval` 应显示四个�
 框架用例通过 `skipUnless` 检查依赖：LangGraph、AutoGen 检查主环境包，AgentScope、CAMEL 检查隔离解释器。`OK (skipped=…)` 表示这些路径没有执行。主依赖和两个隔离环境都齐备后，应分别看到四个框架用例为 `ok`；解释器存在但包损坏会实际失败。
 
 测试使用临时 Git 仓库与状态目录，本地策略和模型替身不会验证真实 OpenAI 账户。原生 Windows 的 Git 读取会报 `WinError 10038`，Studio 测试导入会受 `fcntl` 限制；平台要求见 [配置参考](CONFIGURATION.md)。
+
+终态回归从独立 SQLite 连接观察到完成事件后立即请求取消。A2A 回归分别拒绝映射写入和线程池投递，检查前者整笔回滚、后者可按同一 ID 恢复。MCP 回归让真实 stdio 客户端保持连接，在两次查询之间替换同标题资料，并读回替换前的历史报告。
 
 ## 浏览器验收
 
@@ -49,6 +51,8 @@ node tests/browser.mjs --replay
 | 无参数 | 启动合成 Git 演示；证据选择、导出、暂停／单步／继续、歧义确认、历史、移动宽度及 JS 异常 |
 | `--replay` | 用 `python3 -m http.server` 提供 `docs/`；验证三份静态回放、逐步播放和移动宽度 |
 | `--replay URL` | 对指定的已部署静态页面运行同一套回放检查 |
+
+运行详情先呈现 SSE 轨迹，再读回任务产物更新按钮。跨仓库导出用例等到下载链接实际出现，再核对其仓库前缀与任务 ID。
 
 `PYTHON` 只覆盖 Git／Studio 子进程解释器，回放本地服务器仍从 PATH 调用 `python3`。Studio 默认使用 `.venv/bin/python`，Git 演示默认使用 `python3`。Chrome 和应用均使用临时目录，脚本退出时清理；选择 headless Linux Chrome 时还需满足该机器的 Chrome 运行条件。
 

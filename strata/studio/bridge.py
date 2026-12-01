@@ -8,12 +8,13 @@ import tempfile
 import time
 from pathlib import Path
 
+from .worker import RUNNERS
+
 ROOT = Path(__file__).resolve().parents[2]
-EXTERNAL = ("agentscope", "camel")
 
 
 def python_for(name):
-    if name not in EXTERNAL:
+    if name not in RUNNERS:
         raise ValueError("未知外部框架")
     return ROOT / ".strata-envs" / name / "bin" / "python"
 

@@ -32,13 +32,18 @@ class Database(Store):
               value TEXT NOT NULL,updated TEXT NOT NULL,PRIMARY KEY(kind,id));
             """)
 
-    def start_run(self, kind, request):
+    def start_run(self, kind, request, *, a2a_key=None):
         rid = uuid4().hex
         with self.connect() as db:
             db.execute(
                 "INSERT INTO studio_runs VALUES(?,?,?,?,?,NULL,NULL)",
                 (rid, stamp(), "queued", kind, pack(request)),
             )
+            if a2a_key is not None:
+                db.execute(
+                    "INSERT INTO studio_objects(kind,id,value,updated) VALUES('a2a-message',?,?,?)",
+                    (a2a_key, pack({"id": rid}), stamp()),
+                )
         return rid
 
     def claim_run(self, rid, recovery=None):
@@ -53,6 +58,21 @@ class Database(Store):
             with self.wake:
                 self.wake.notify_all()
         return bool(changed)
+
+    def finish_run(self, rid, status, *, result=None, error=None, expected="running"):
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            run = db.execute("SELECT status,kind FROM studio_runs WHERE id=?", (rid,)).fetchone()
+            if run["status"] == "cancelling":
+                status, result, error = "cancelled", None, "Cancelled"
+            elif run["status"] != expected or status == "cancelled":
+                return
+            db.execute("UPDATE studio_runs SET status=?,result=?,error=? WHERE id=?",
+                       (status, pack(result) if result is not None else None, error, rid))
+            data = {"kind": run["kind"]} if status == "completed" else {"reason": error}
+            self._append_event(db, rid, "调度器", "run." + status, data)
+        with self.wake:
+            self.wake.notify_all()
 
     def _append_event(self, db, rid, role, action, data):
         db.execute(

@@ -51,7 +51,7 @@ curl -fsS "$BASE/studio/api/runs/$RID/export"
 
 | 方法与路径 | 字段 / 用途 |
 | --- | --- |
-| GET `/overview` | repo、head、index、configured、model、modes、最近任务、工具和默认图 |
+| GET `/overview` | repo、head、index、configured、model、可选模式 ID 列表 `modes`、这些 ID 对应的显示名称 `mode_labels`、最近任务、工具和默认图 |
 | POST `/runs`；GET `/runs/{id}` | 创建和读取任务；状态在 `status`，失败说明在 `error` |
 | GET `/runs/{id}/events`、`/stream`、`/export` | 分别为 JSON 事件、SSE 与 Markdown 下载；后两项也使用完整的 `/runs/{id}/…` 路径 |
 | POST `/runs/{id}/cancel`、`/runs/{id}/resume` | 传 `{}`；恢复 failed、interrupted 或 cancelled 的原任务 |
@@ -66,6 +66,8 @@ curl -fsS "$BASE/studio/api/runs/$RID/export"
 恢复尝试启动时，事件流追加 `run.resumed`。事件的 `data.kind` 是原任务类型。研究的 `data.replay` 为 `matching_checkpoints`，实际命中的步骤另发 `checkpoint.replay`。训练、旅行和评测的 `data.replay` 为 `from_start`。只被受理或在排队中取消的恢复尝试没有这条开始事件。
 
 Git 调查另用 `/git` 与 `/api/…`。它的会话 ID、乐观版本号和 `complete` 状态属于 Git 引擎，Studio 使用 `completed`。通过 CLI 打开 Studio 内的 Git 调查时，两者须指向同一个 Studio 子目录。[Git 调查指南](GIT_AGENT.md) · [路径与数据布局](MIGRATION.md)
+
+工作线程的 `run.completed`、`run.failed` 或 `run.cancelled` 与该次收尾的状态和产物一起提交。已收到完成事件时再取消，读回仍为已完成。已受理的取消先于收尾提交时，该次收尾记录取消。恢复同一 ID 后，旧尝试的终态事件仍可查阅。
 
 ## MCP、A2A 与低代码消费者
 
@@ -90,6 +92,8 @@ curl -fsS -H 'Content-Type: application/json' -d '{
 ```
 
 用返回的 `result.id` 作为 `tasks/get` 的 `params.id`。blocking 默认等待最多约 75 秒，之后可查询任务；按 JSON-RPC 的 `error` 或 `result.status.state` 判断。内置适配器提交 local 任务，卡片声明不支持 A2A 推送与流式。独立 SDK 0.3.26 的验收脚本会检查发现、已完成任务、artifact 和按 ID 回读。[A2A 实现](../strata/studio/protocols.py) · [独立客户端](../tests/protocol_client.py)
+
+任务和消息映射都保存成功后才开始投递。客户端丢失响应后可沿用原 `messageId` 重试。线程池拒绝投递时，原任务记录为 `failed`；服务若在提交后、执行前退出，重启后原任务为 `interrupted`。两种情况均可在 Studio 按原 ID 恢复。
 
 **ANP 发现。** `GET /.well-known/agent-descriptions` 列出内置与登记过的服务；`GET /agents/{id}/ad.json` 返回 JSON-LD 描述。`GET /agents/research/card.json` 和 `/agents/travel/card.json` 返回各自的 A2A 卡片。当前范围是本地描述、登记与发现。
 

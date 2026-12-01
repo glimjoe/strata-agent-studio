@@ -148,8 +148,7 @@ def rpc(service, agent, body):
                         "context_id": m.get("contextId") or uuid4().hex,
                         "a2a_agent": agent,
                     }
-                    rid = service.submit(req)
-                    service.db.put("a2a-message", key, {"id": rid})
+                    rid = service.submit(req, a2a_key=key)
             if p.get("configuration", {}).get("blocking", True):
                 limit = time.monotonic() + 75
                 while (

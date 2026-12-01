@@ -1,6 +1,7 @@
 numpy>=2,<3
 torch>=2.7,<3
 mcp>=1.12,<2
+jsonschema>=4.18,<5
 langgraph>=1,<2
 autogen-agentchat==0.7.4
 cryptography>=46,<51

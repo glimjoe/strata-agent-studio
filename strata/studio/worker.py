@@ -138,7 +138,9 @@ def camel(question):
         msg = assistant.msg
 
 
+RUNNERS = {"camel": camel, "agentscope": agentscope}
+
 if __name__ == "__main__":
     q = json.loads(sys.stdin.readline())["question"]
-    {"camel": camel, "agentscope": agentscope}[sys.argv[1]](q)
+    RUNNERS[sys.argv[1]](q)
     print("STRATA_RPC " + json.dumps({"op": "done", "count": count}), flush=True)

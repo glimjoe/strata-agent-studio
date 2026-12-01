@@ -9,18 +9,6 @@ const NAV = {
   labs: ["∿", "训练与评测"],
   protocol: ["⇄", "协议中心"],
 };
-const MODES = {
-  react: "ReAct",
-  simple: "直接回答",
-  plan: "Plan-and-Solve",
-  reflection: "Reflection",
-  team: "多角色研究",
-  workflow: "工作流",
-  langgraph: "LangGraph 状态图",
-  agentscope: "AgentScope 消息中心",
-  camel: "CAMEL 角色扮演",
-  autogen: "AutoGen 圆桌",
-};
 const STATUS = {
   queued: "已排队",
   running: "运行中",
@@ -457,7 +445,7 @@ function topology(c, mode) {
       [1, 3],
     ];
   } else {
-    const names = sequences[mode] || sequences.simple;
+    const names = sequences[mode] || ["问题", home.mode_labels[mode], "报告"];
     spots = names.map((name, i) => [
       0.09 + (0.82 * i) / (names.length - 1),
       i % 2 ? 0.59 : 0.38,
@@ -507,10 +495,7 @@ function topology(c, mode) {
 }
 function research() {
   const q = area(),
-    mode = select(
-      Object.fromEntries(home.modes.map((k) => [k, MODES[k]])),
-      "react",
-    ),
+    mode = select(home.mode_labels, "react"),
     provider = backend(),
     web = input("", "checkbox");
   q.id = "question";
@@ -529,7 +514,7 @@ function research() {
     ),
   );
   mode.onchange = () => {
-    schematic.querySelector("h2").textContent = MODES[mode.value];
+    schematic.querySelector("h2").textContent = home.mode_labels[mode.value];
     topology(c, mode.value);
   };
   const samples = box(

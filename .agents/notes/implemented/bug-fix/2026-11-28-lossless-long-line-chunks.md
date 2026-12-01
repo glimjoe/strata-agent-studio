@@ -14,6 +14,8 @@ Status: implemented
 
 [WSL2 运行验收](../process/2026-11-28-wsl-runtime-and-verification.md) 记录首次发现的环境并指向本决定。[检索响应顺序](2026-11-28-latest-knowledge-search.md) 处理浏览器响应竞态。[多代理流程记录](../process/2026-11-28-pstack-feedback-workflow.md)管理本轮交付。这两项与切片决定无重叠，活跃笔记没有同主题旧方案。
 
+[知识与记忆基线](../architecture/2026-12-01-knowledge-and-memory.md)补录资料分区、混合检索和上下文预算；长行切片、ID 与索引升级理由继续由本篇维护。
+
 ## Alternatives considered
 
 - 将超长行整行保存可以维持一行一个切片的 ID 和来源规则。引用和上下文会按片段前缀取摘录，尾部命中容易落在摘录之外，因此保留 1800 字符切片上限。

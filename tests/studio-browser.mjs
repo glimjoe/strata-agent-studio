@@ -34,18 +34,70 @@ export async function studioBrowser({
     };
   })()`);
   assert.deepEqual(menu.actual, menu.expected);
-  await evaluate(
-    "document.querySelector('#question').value='ReAct 与仓库提交证据'",
-  );
+  const originalQuestion = "最近有哪些 Git 提交？";
+  await byText(originalQuestion);
+  assert.equal(await evaluate("document.querySelector('#question').value"), originalQuestion);
+  assert.equal(await evaluate("document.querySelector('.research-options').open"), false);
+  await click(".research-options summary");
   await evaluate("document.querySelector('#mode').value='team'");
   await click("#startResearch");
-  await pageText("任务完成");
-  await pageText("引用来源");
-  assert.ok(
-    await evaluate("document.querySelector('.trace').children.length>=10"),
-  );
-  await byText("返回研究台");
+  await pageText("找到的相关资料");
+  await waitPage("!!document.querySelector('.citation')");
+  const originalId = await evaluate("location.hash.split('/')[1]");
+  const saved = await evaluate("fetch('/studio/api/runs/' + location.hash.split('/')[1]).then(r => r.json())");
+  assert.equal(saved.status, "completed");
+  assert.equal(saved.request.mode, "team");
+  const modelRendering = await evaluate(`(async () => {
+    const {researchReport} = await import('/research-report.js');
+    const source = {id: 'D111111111111111', title: '手册', body: '当时保存的原文', source: 'import:manual'};
+    const answer = '<em>原句</em> [' + source.id + ']，另一处 [' + source.id + ']，旧编号 [D222222222222222]。';
+    const render = sources => researchReport({request:{backend:'openai'},result:{answer,sources}}, {}, '');
+    const current = render([source]);
+    return [current.querySelector('.result').textContent, current.querySelectorAll('.citation').length,
+      !!current.querySelector('em'), render([]).querySelector('.result').textContent];
+  })()`);
+  assert.deepEqual(modelRendering, ["<em>原句</em> 1，另一处 1，旧编号 [D222222222222222]。", 2, false,
+    "<em>原句</em> [D111111111111111]，另一处 [D111111111111111]，旧编号 [D222222222222222]。"]);
+  assert.equal(await evaluate("document.querySelector('.process-details').open"), false);
+  const reference = await evaluate("Number(document.querySelector('.citation').textContent)");
+  await click(".full-excerpt > summary");
+  assert.ok((await evaluate("document.querySelector('.full-excerpt .result').innerText")).includes(saved.result.sources[0].title));
+  await click(".full-excerpt > summary");
+  await click(".citation");
+  const quote = () => evaluate("document.querySelector('.evidence[open] blockquote')?.textContent");
+  assert.equal(await quote(), saved.result.sources[reference - 1].body);
+  assert.ok(await evaluate("document.activeElement.matches('.evidence[open] > summary')"));
+  await click(".process-details > summary");
+  assert.ok(await evaluate("document.querySelector('.trace').children.length >= 10"));
+  const sequence = await evaluate("[...document.querySelectorAll('.trace .code')].map(e => Number(e.textContent.match(/^#(\\d+)/)[1]))");
+  assert.deepEqual(sequence, sequence.toSorted((a, b) => a - b));
+  const exported = await evaluate("fetch(document.querySelector('[download]').href).then(r => r.text())");
+  assert.ok(exported.includes(originalQuestion));
+  await byText("继续追问");
   await waitPage("!!document.querySelector('#startResearch')");
+  await send("Page.reload");
+  await pageText("你的追问");
+  await evaluate("document.querySelector('#question').value='这些提交中改了哪些文档？'");
+  await click("#startResearch");
+  await pageText("找到的相关资料");
+  const child = await evaluate("fetch('/studio/api/runs/' + location.hash.split('/')[1]).then(r => r.json())");
+  assert.notEqual(child.id, originalId);
+  assert.equal(child.request.parent, originalId);
+  await click('#nav a[href="#recent"]');
+  await pageText("这些提交中改了哪些文档？");
+  await evaluate("[...document.querySelectorAll('button.item')].find(b => b.querySelector('b').textContent === " + JSON.stringify(originalQuestion) + ").click()");
+  await waitPage("!!document.querySelector('.citation')");
+  assert.equal(await evaluate("location.hash"), "#run/" + originalId);
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await click(".citation");
+  assert.equal(await quote(), saved.result.sources[reference - 1].body);
+  assert.equal(await evaluate("document.documentElement.scrollWidth"), 390);
+  await click(".back");
+  await waitPage("!!document.querySelector('#startResearch')");
+  await click("#moreNav summary");
+  assert.ok(await evaluate("document.querySelector('#moreNav a[href=\"#workflow\"]').checkVisibility()"));
+  await click("#moreNav summary");
+  await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
   if (process.argv[3]) {
     const frame = await send("Page.captureScreenshot", {
       format: "png",
@@ -53,6 +105,7 @@ export async function studioBrowser({
     });
     await writeFile(process.argv[3], Buffer.from(frame.data, "base64"));
   }
+  console.log("PASS question, saved citation, export, follow-up after reload, history and mobile navigation");
   await nav("workflow", "流程定义");
   await byText("运行工作流");
   await pageText("任务完成");
@@ -320,7 +373,7 @@ export async function studioBrowser({
   await pageText("artifacts");
   await byText("发现服务");
   await pageText("CollectionPage");
-  await nav("research", "发起一项研究");
+  await nav("research", "你想了解这个项目的什么？");
   await send("Emulation.setDeviceMetricsOverride", {
     width: 390,
     height: 844,

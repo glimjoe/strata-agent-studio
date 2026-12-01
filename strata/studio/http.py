@@ -21,6 +21,7 @@ STATIC = {
     "/studio": ("index.html", "text/html"),
     "/studio.css": ("studio.css", "text/css"),
     "/studio.js": ("studio.js", "text/javascript"),
+    "/research-report.js": ("research-report.js", "text/javascript"),
 }
 TERMINAL = {"failed", "completed", "interrupted", "cancelled"}
 MCP_PROBE_TIMEOUT_SECONDS = 20

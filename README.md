@@ -26,7 +26,7 @@ python3 -m venv .venv
 
 Mac 可在克隆后双击 **启动演示.command**。命令会打印本机工作台地址。运行状态、索引和训练检查点保存在被 Git 忽略的 .strata 目录。Windows 可在 WSL2 中使用以上命令。
 
-使用 OpenAI 时，在项目根目录新建 key.property，写入自己的 API key，或设置 OPENAI_API_KEY 环境变量。密钥只由服务端读取。默认模型为 **gpt-6.1-terra**，推理强度为 **high**。工作台也支持离线检索与确定性策略，每条记录标出所用后端。浏览器始终连接本机服务。
+在提问框右下角点「模型 → 管理模型服务」，可接入 DeepSeek、ChatGPT 或自定义网关。填写服务的 Key，获取模型并勾选保存，即可在工作台选择模型和思考等级。DeepSeek Flash 默认使用 max，ChatGPT Terra 默认使用 high。也可直接选择本地检索。启动时通过 `OPENAI_API_KEY` 或 `key.property` 配置的 OpenAI 连接继续可用。[模型服务操作步骤](docs/MODEL_PROVIDERS.md)
 
 LangGraph 和 AutoGen 随主环境安装。AgentScope 与 CAMEL 使用各自的解释器，以兼容各 SDK 的依赖；安装完成后刷新工作台，策略菜单会显示对应选项。
 
@@ -47,7 +47,7 @@ python3 scripts/framework_envs.py all
 | 页面 | 可执行能力 |
 | --- | --- |
 | 仓库管理 | GitHub/GitLab 连接、分支列表、拉取与更新、PAT 替换、多个仓库的任务空间切换 |
-| 工作台与最近任务 | 直接回答、ReAct、Plan-and-Solve、Reflection、多角色团队、工作流、LangGraph、AutoGen、AgentScope 和 CAMEL 驱动研究；原生 Responses 工具回传、来源校验、取消与检查点恢复、追问、报告导出 |
+| 工作台与最近任务 | 直接回答、ReAct、Plan-and-Solve、Reflection、多角色团队、工作流、LangGraph、AutoGen、AgentScope 和 CAMEL 驱动研究；Responses、Chat Completions 和 Messages 工具回传、来源校验、取消与检查点恢复、追问、报告导出 |
 | 项目资料 | 索引提交快照，导入与更新文本；BM25、基于语料 SVD 的 LSA 和倒数排名融合；工作记忆及三类持久记忆 |
 | 工作流 | 添加算子、连接依赖、保存和载入图、JSON 导入导出、拓扑和输入类型检查、沿边传递证据 |
 | 旅行规划 | 一个 MCP 服务会话供景点、天气和住宿研究员使用；预算约束、地理近邻排程、来源和未知价格标记 |
@@ -65,7 +65,7 @@ flowchart LR
   HTTP --> JOB[持久化任务协调器]
   JOB --> R[研究循环与角色交接]
   JOB --> L[训练 / 评测 / 行程]
-  R --> M[OpenAI Responses · Terra high]
+  R --> M[任务选定的模型与协议]
   R --> TOOLS
   L --> TOOLS
   TOOLS --> K[Git / 混合检索 / 记忆 / 公开数据]
@@ -87,6 +87,7 @@ flowchart LR
 .venv/bin/python -m unittest discover -s tests -v
 .venv/bin/python strata.py eval
 node tests/browser.mjs --studio
+node tests/browser.mjs --providers
 node tests/browser.mjs --replay
 node tests/browser.mjs
 ~~~

@@ -1,4 +1,5 @@
 // Optional end-to-end test. Node 22+ and Chrome are used only for this check.
+import {providerBrowser} from "./provider-browser.mjs";
 import {replayBrowser} from "./replay-browser.mjs";
 import {studioBrowser} from "./studio-browser.mjs";
 import {repositoryBrowser} from "./repository-browser.mjs";
@@ -39,12 +40,17 @@ function start(command, args) {
 
 try {
   const studio=process.argv[2]==="--studio", replay=process.argv[2]==="--replay",
-    repositories=process.argv[2]==="--repositories";
-  let url, repositoryUrls, releaseRepositoryRun;
+    repositories=process.argv[2]==="--repositories", providers=process.argv[2]==="--providers";
+  let url, repositoryUrls, releaseRepositoryRun, gateway;
   if(replay && process.argv[3]) url=process.argv[3];
   else if(replay) {
     const log=start("python3",["-u","-m","http.server","0","--bind","127.0.0.1","--directory","docs"]);
     url=await until(()=>{const m=log().match(/port (\d+)/);return m?"http://127.0.0.1:"+m[1]:null;},"replay server");
+  }else if(providers){
+    const log = start(process.env.PYTHON || join(root,".venv/bin/python"), [
+      "-B", "-c", "import runpy; runpy.run_path('tests/model_fixture.py', run_name='__main__')", tmp]);
+    gateway = await until(()=>log().match(/MODEL_GATEWAY=(http:\/\/127\.0\.0\.1:\d+)/)?.[1], "model fixture");
+    url = await until(()=>log().match(/^http:\/\/127\.0\.0\.1:\d+$/m)?.[0], "model Studio");
   }else if(repositories){
     const log = start(process.env.PYTHON || join(root,".venv/bin/python"), [
       "-B", "-c", "import runpy; runpy.run_path('tests/repository_fixture.py', run_name='__main__')",
@@ -94,7 +100,8 @@ try {
   await send("Page.enable");
   await send("Emulation.setDeviceMetricsOverride",{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
   await send("Page.navigate",{url});
-  if(replay){await replayBrowser({send,evaluate,waitPage,click,errors});}
+  if(providers){await providerBrowser({send,evaluate,waitPage,click,gateway,errors});}
+  else if(replay){await replayBrowser({send,evaluate,waitPage,click,errors});}
   else if(studio){await studioBrowser({send,evaluate,waitPage,click,errors});}
   else if(repositories){await repositoryBrowser({send,evaluate,waitPage,click,errors,repositoryUrls,releaseRepositoryRun});}
   else{
@@ -147,6 +154,22 @@ try {
   await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});
   await waitPage("document.documentElement.clientWidth===390");
   assert.equal(await evaluate("document.documentElement.scrollWidth"),390);
+  await click("#openCompare");
+  await waitPage("document.querySelector('#commitChoices')?.options.length === 9");
+  await evaluate(`(() => {
+    const options = document.querySelector('#commitChoices').options;
+    document.querySelector('#compareBase').value = options[5].value;
+    document.querySelector('#compareHead').value = options[0].value;
+    document.querySelector('#comparePath').value = 'config/cache.json';
+    document.querySelector('#comparePointer').value = '/cache/cold_ttl_seconds';
+  })()`);
+  await click("#compareForm button");
+  await waitPage("document.querySelectorAll('#compareResult .compare-side').length === 2");
+  assert.equal(await evaluate("document.querySelector('#compareMessage').textContent"), "两端相同");
+  assert.equal(await evaluate("document.querySelector('#compareResult strong').textContent"), "5（数值）");
+  await click("#compareResult summary");
+  assert.ok(await evaluate("document.querySelector('#compareResult pre').textContent.includes('cold_ttl_seconds')"));
+  assert.equal(await evaluate("document.querySelector('#compare').scrollWidth <= document.querySelector('#compare').clientWidth"), true);
   assert.deepEqual(errors,[]);
   console.log("PASS ambiguity confirmation, history, mobile width and zero JS exceptions");
   }

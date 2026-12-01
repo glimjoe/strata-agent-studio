@@ -235,6 +235,7 @@ class ManagedWorkspace:
 class Workspaces:
     def __init__(self, state, bootstrap_repo, key_file=None, *, deployment_root, credential_root=None, model=None):
         from .service import Service
+        from .providers import ProviderCatalog
 
         self.state = Path(state).resolve()
         self.state.mkdir(parents=True, exist_ok=True)
@@ -263,8 +264,10 @@ class Workspaces:
                         pat BLOB, allow_http INTEGER NOT NULL, active TEXT, previous TEXT,
                         operation TEXT)"""
                 )
+            self.providers = ProviderCatalog(self.connect, Credentials(
+                self.credentials.directory, self.credentials.protected, key_name="model-provider.key"))
             bootstrap_service = Service(
-                self.state, bootstrap_repo, key_file, model, binding=self.bootstrap
+                self.state, bootstrap_repo, key_file, model, binding=self.bootstrap, providers=self.providers
             )
             self.services[self.bootstrap.repository_id] = bootstrap_service
             self.model = bootstrap_service.model
@@ -311,7 +314,7 @@ class Workspaces:
                 workspace = self.binding(identity)
                 self.services[identity] = Service(
                     self.state, PublishedRepository(workspace), self.key_file, self.model,
-                    binding=workspace,
+                    binding=workspace, providers=self.providers,
                 )
             return self.services[identity]
 

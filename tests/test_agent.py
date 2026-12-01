@@ -42,6 +42,41 @@ class AgentTest(unittest.TestCase):
         self.git("add", "--all")
         self.git("commit", "-qm", "fixture update")
 
+    def test_two_fixed_commits_and_typed_evidence(self):
+        from strata.compare import compare
+        shas = [self.repo.head()]
+        for value in (30, 60, 30):
+            self.commit("qa.json", json.dumps({"v":value, "n":None, "flag":False, "zero":0}))
+            shas.append(self.repo.head())
+        absent, a, b, c = shas
+        (self.repo.path / "qa.json").write_text("worktree")
+        for first, second, expected in ((a, b, ["30", "60"]), (b, a, ["60", "30"]), (a, c, ["30", "30"])):
+            r = compare(self.repo, first[:12], second, "qa.json", "/v")
+            self.assertEqual([r[k]["display"] for k in ("base", "head")], expected)
+            self.assertEqual(r["status"], "same" if expected[0] == expected[1] else "changed")
+            self.assertEqual(r["base"]["sha"], first)
+        for pointer, kind in (("/n", "null"), ("/flag", "boolean"), ("/zero", "number"), ("/other", "missing_key")):
+            r = compare(self.repo, absent, a, "qa.json", pointer)
+            self.assertEqual((r["base"]["type"], r["head"]["type"]), ("missing_file", kind))
+        for first, second, sign in ((absent, a, "+"), (a, absent, "-")):
+            self.assertIn(sign + '{"v":', compare(self.repo, first, second, "qa.json")["diff"])
+        with self.assertRaisesRegex(ValueError, "版本 A"):
+            compare(self.repo, "main", b, "qa.json")
+        with self.assertRaisesRegex(ValueError, "版本 B"):
+            compare(self.repo, a, "aabbcc001122", "qa.json")
+        (self.repo.path / "binary.md").write_bytes(b"a\0b")
+        self.commit("large.md", "z" * 131073)
+        for path in ("binary.md", "large.md"):
+            self.assertEqual(compare(self.repo, a, self.repo.head(), path)["status"], "unknown")
+        self.commit("qa.json", "{bad JSON")
+        unreadable = compare(self.repo, a, self.repo.head(), "qa.json", "/v")
+        self.assertEqual(unreadable["status"], "unknown")
+        self.assertEqual(unreadable["head"]["content"], "{bad JSON")
+        self.commit("added.txt", "line of evidence\n" * 3000)
+        large_diff = compare(self.repo, a, self.repo.head(), "added.txt")
+        self.assertTrue(large_diff["truncated"])
+        self.assertLessEqual(len(large_diff["diff"]), 16384)
+
     def test_reverts_and_red_herring(self):
         s = self.finish(self.start())
         self.assertEqual([(c["after"], c["label"]) for c in report(s)["changes"]],

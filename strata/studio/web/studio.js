@@ -1,3 +1,5 @@
+import { modelPicker } from "./model-picker.js";
+import { inventoryPanel } from "./library-inventory.js";
 import { element as E, originalLink, researchReport, sourceLocation } from "./research-report.js";
 const STATUS = {
   queued: "已排队",
@@ -259,24 +261,23 @@ async function repositories(token) {
   }, "primary");
 
   function entryCard(entry) {
-    const radio = input("", "radio");
-    radio.name = "active-repository";
-    radio.checked = entry.id === home.repository_id;
-    radio.disabled = !entry.active;
-    radio.onchange = () => location.assign("/w/" + entry.id + "/studio");
-    const name = E("label", "repo-name");
-    name.append(radio, E("h2", "", entry.name));
+    const name = E("div", "repo-name");
+    name.append(E("h2", "", entry.name));
+    if (entry.id === home.repository_id) name.append(badge("当前仓库"));
     const result = box("card repo-entry", name);
     if (entry.url) result.append(P(entry.url));
     const active = entry.active;
     if (active) {
-      result.append(
-        E("p", "repo-ref", "分支 " + (active.branch ?? "未知") + " · " + active.head),
-        E("p", "repo-path", active.checkout_path),
-      );
+      const enter = E("a", "repo-enter", "进入工作台");
+      enter.href = "/w/" + entry.id + "/studio";
+      const detail = E("details");
+      detail.append(E("summary", "", "查看版本详情"), E("p", "repo-ref", active.head),
+        E("p", "repo-path", active.checkout_path));
+      result.append(P("可用版本 · " + (active.branch ?? "未知分支") + " · " + active.head.slice(0, 8)),
+        enter, detail);
     }
     if (entry.provider === "local") {
-      result.append(P("启动仓库"));
+      result.append(P("本地启动仓库，分支由本机 Git 管理。"));
       return result;
     }
     if (entry.has_pat) result.append(P("已保存 GitLab PAT"));
@@ -289,14 +290,14 @@ async function repositories(token) {
     status.setAttribute("role", "status");
     result.append(status);
     const endpoint = catalog + "/" + entry.id;
-    const browse = btn("读取分支", async () => {
+    const browse = btn(active ? "选择更新分支" : "选择分支", async () => {
       const { branches } = await api(endpoint + "/branches", undefined, true);
       branchChoices.set(entry.id, {
         branches,
         selected: branches.includes(active?.branch) ? active.branch : branches[0],
       });
       result.replaceWith(entryCard(entry));
-    });
+    }, !active && !branchChoices.has(entry.id) ? "primary" : "");
     browse.disabled = running;
     const actions = box("actions", browse);
     if (entry.provider === "gitlab") {
@@ -450,35 +451,46 @@ function topology(c, mode) {
     g.fillText(s, x * w, y * h + 25);
   }
 }
+function parentQuestion(id, label) {
+  const line = E("p", "parent-question");
+  const link = E("a", "link");
+  link.href = "#run/" + id;
+  const show = row => {
+    link.textContent = row.request.question;
+    line.replaceChildren(label + " · ", link);
+  };
+  const recent = home.runs.find(row => row.id === id);
+  if (recent) show(recent);
+  else api("runs/" + encodeURIComponent(id)).then(show).catch(() => {
+    line.textContent = "上一问暂时无法读取。";
+  });
+  return line;
+}
+
 function research(parentId) {
-  const q = area(), mode = select(home.mode_labels, "react"), provider = backend();
+  const q = area(), mode = select(home.mode_labels, "react"), picker = modelPicker(home, api, dialog);
   const web = input("", "checkbox"), options = E("details", "research-options");
   const method = E("span", "method"), c = E("canvas");
   q.id = "question";
   q.placeholder = parentId ? "在上一次回答的基础上，你还想了解什么？" : "例如：这个项目最近有哪些提交？";
   mode.id = "mode";
-  const online = provider.querySelector('option[value="openai"]');
-  online.textContent = home.configured ? "OpenAI · " + home.model + " / " + home.effort : "OpenAI（尚未配置密钥）";
-  online.disabled = !home.configured;
-  provider.querySelector('option[value="local"]').textContent = "本地检索 · 摘录项目资料";
   const optionLabel = E("summary", "", "研究选项");
   const diagram = box("topo", E("h3", "", "执行方式"), c);
   function updateMethod() {
-    method.textContent = (provider.value === "local" ? "本地检索" : "使用 OpenAI")
-      + (web.checked ? " · 联网查论文" : "");
+    method.textContent = web.checked ? "联网查论文" : "";
+    method.hidden = !web.checked;
   }
-  provider.addEventListener("change", updateMethod);
   web.onchange = updateMethod;
   updateMethod();
   options.append(optionLabel, box("option-fields",
-    field("研究策略", mode), field("回答方式", provider), label("联网检索学术来源 ", web), diagram));
+    field("研究策略", mode), label("联网检索学术来源 ", web), diagram));
   function draw() { if (options.open) topology(c, mode.value); }
   options.ontoggle = draw;
   mode.onchange = draw;
   const start = btn("开始查找 →", () => {
     if (!q.value.trim()) { q.focus(); throw Error("请先写下你的问题"); }
     return submit({
-      question: q.value, mode: mode.value, backend: provider.value, web: web.checked,
+      question: q.value, mode: mode.value, ...picker.request(), web: web.checked,
       parent: parentId || undefined,
       graph: mode.value === "workflow" ? graph || home.default_graph : undefined,
     });
@@ -486,7 +498,7 @@ function research(parentId) {
   start.id = "startResearch";
   const caption = E("label", "question-label", parentId ? "你的追问" : "你的问题");
   caption.htmlFor = q.id;
-  const composer = box("composer", caption, q, box("composer-tools", method, options, start));
+  const composer = box("composer", parentId ? parentQuestion(parentId, "正在追问") : null, caption, q, box("composer-tools", method, options, picker.root, start));
   const samples = box("samples", ...["最近有哪些 Git 提交？", "任务中断后，还能接着做吗？"].map(example =>
     btn(example, () => { q.value = example; q.focus(); })));
   const library = card("项目资料",
@@ -718,10 +730,15 @@ async function runView(id, token) {
   const version = row.request.head ? " · 代码版本 " + row.request.head : "";
   process.append(E("summary", "", "查看执行过程"), P("分支 " + (row.request.branch || "未知") + version), trace);
   const back = btn("← 返回工作台", () => go("research"), "textbtn back");
-  const method = { local: row.kind === "research" ? "本地检索" : "本地执行", openai: "OpenAI" }[row.request.backend];
+  const selected = row.request.selection;
+  const method = selected ? [selected.name, selected.model, selected.effort || "服务默认"].join(" · ") : { local: row.kind === "research" ? "本地检索" : "本地执行", openai: "OpenAI" }[row.request.backend];
   const meta = box("run-meta", status, method ? E("span", "", method) : null);
+  const modelDetails = P("");
+  if (selected) process.insertBefore(modelDetails, trace);
   view.append(back, E("h1", "run-question", row.request.question || KIND[row.kind] + "结果"),
     meta, progress, out, process, controls);
+
+  if (row.request.parent) back.after(parentQuestion(row.request.parent, "返回上一问"));
 
   function update() {
     status.textContent = STATUS[row.status];
@@ -733,6 +750,11 @@ async function runView(id, token) {
     out.replaceChildren();
     if (row.result) renderOutcome(row, out);
     else if (row.error && row.status === "failed") out.append(E("p", "notice", row.error));
+    if (selected && row.result) {
+      const used = row.result.usage;
+      modelDetails.textContent = "服务返回的模型 " + (row.result.models?.join("、") || "未提供")
+        + (used ? " · 输入 " + used.input + " / 输出 " + used.output + " tokens" : "");
+    }
     if (["failed", "cancelled", "interrupted"].includes(row.status))
       controls.append(btn("恢复运行", async () => {
         await api("runs/" + id + "/resume", {});
@@ -872,13 +894,21 @@ async function knowledge(token) {
       ),
     );
   }
+  async function inventory() {
+    const panel = box("panelstack", P("正在读取收录清单…"));
+    body.replaceChildren(panel);
+    const data = await api("documents?inventory=1");
+    panel.replaceChildren(inventoryPanel(data));
+  }
   tabs.append(
     btn("检索资料", search),
+    btn("收录清单", inventory),
     btn("导入文本", add),
     btn("长期记忆", memory),
-    btn("重新索引 HEAD", async () =>
-      dialog("仓库索引", jsonBox(await api("reindex", {}))),
-    ),
+    btn("重新索引 HEAD", async () => {
+      await api("reindex", {});
+      await inventory();
+    }),
   );
   if (epoch === token) await search();
 }
@@ -888,7 +918,7 @@ function workflow() {
     editor = box(""),
     title = input(graph.name),
     q = area("这个仓库怎样保证报告可复核？"),
-    provider = backend();
+    picker = modelPicker(home, api, dialog);
   function redraw() {
     board.replaceChildren(
       ...graph.nodes.map((n) => {
@@ -962,7 +992,7 @@ function workflow() {
       card(
         "执行与复用",
         field("调查问题", q),
-        field("引擎", provider),
+        picker.root,
         box(
           "actions",
           btn("保存图", async () => {
@@ -977,7 +1007,7 @@ function workflow() {
                 question: q.value,
                 kind: "research",
                 mode: "workflow",
-                backend: provider.value,
+                ...picker.request(),
                 graph,
               }),
             "primary",

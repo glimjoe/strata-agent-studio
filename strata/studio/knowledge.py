@@ -15,7 +15,7 @@ try:
 except ImportError:
     np = None
 
-INDEX_FORMAT = 3
+INDEX_FORMAT = 4
 COURSE = "https://github.com/datawhalechina/hello-agents/tree/main/docs/chapter"
 PRIMERS = [
     (
@@ -170,7 +170,7 @@ class Knowledge:
     def index_repo(self, repo, sha=None):
         sha = sha or repo.head()
         rows = []
-        files = 0
+        paths = []
         for path in repo.paths(sha):
             p = PurePosixPath(path)
             if (
@@ -213,21 +213,22 @@ class Knowledge:
                         offset=offset,
                     )
                 )
-            files += 1
-            if files >= 100:
+            paths.append(path)
+            if len(paths) >= 100:
                 break
         self.replace("repo:" + sha, rows)
-        return {"format": INDEX_FORMAT, "sha": sha, "files": files, "chunks": len(rows)}
+        return {"format": INDEX_FORMAT, "sha": sha, "files": len(paths), "paths": paths, "chunks": len(rows)}
 
-    def docs(self, head=None):
+    def docs(self, head=None, *, metadata_only=False):
         head = head or (self.db.get("workspace", "index") or {}).get("sha", "")
         with self.db.connect() as db:
-            return self._documents(db, head)
+            return self._documents(db, head, metadata_only=metadata_only)
 
     @staticmethod
-    def _documents(db, head):
+    def _documents(db, head, *, metadata_only=False):
+        fields = "id, title, source, origin" if metadata_only else "*"
         return [dict(r) for r in db.execute(
-            "SELECT * FROM documents WHERE (origin NOT LIKE 'repo:%' AND origin != 'repo') OR origin=? ORDER BY id",
+            f"SELECT {fields} FROM documents WHERE (origin NOT LIKE 'repo:%' AND origin != 'repo') OR origin=? ORDER BY id",
             ("repo:" + head,),
         )]
 
@@ -318,7 +319,7 @@ class Knowledge:
         ]
 
 
-def context_pack(question, docs, memories, budget=9000):
+def context_pack(question, docs, memories, budget=9000, *, latest_git=False):
     """Measure serialized characters and retain only actually supplied source IDs."""
     selected = []
     memory = []
@@ -326,7 +327,12 @@ def context_pack(question, docs, memories, budget=9000):
     evidence_budget = budget - (min(budget // 4, 1200) if memories else 0)
     for doc in docs:
         row = {k: doc[k] for k in ("id", "title", "source", "body")}
-        row["body"] = row["body"][: min(1500, max(0, evidence_budget - size - 200))]
+        limit = min(1500, max(0, evidence_budget - size - 200))
+        # History is chronological. Keep the most recent records for local timeline questions.
+        start = max(0, len(row["body"]) - limit) if latest_git and doc.get("origin") == "git" else 0
+        if start:
+            row["body_start"] = start
+        row["body"] = row["body"][start:start + limit]
         cost = len(json.dumps(row, ensure_ascii=False))
         if size + cost > evidence_budget or not row["body"]:
             continue

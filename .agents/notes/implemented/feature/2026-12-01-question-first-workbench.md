@@ -20,6 +20,10 @@ Status: implemented
 
 现有[恢复尝试记录](2026-11-28-visible-resume-attempts.md)和[工作区隔离](../architecture/2026-11-28-repository-workspaces.md)继续决定后台行为。本篇记录默认阅读顺序和引用交互，未发现同题待实施或已拒绝方案。
 
+[本地原句摘录](../feature/2026-12-01-local-answer-excerpts.md)延伸了来源定位，范围限于新本地报告。
+
+提问框右下角提供模型、思考等级与服务管理，研究选项保留策略和论文检索。[模型服务接入决定](../architecture/2026-12-01-model-provider-connections.md)
+
 ## Verification
 
 Studio 浏览器用例提交本地问题，核对引用编号与持久化原文、报告导出、刷新后追问的父任务以及历史重开。仓库用例覆盖导出和历史的作用域，公开回放用例按发布的 JSON 核对三个案例的摘要、来源和完整结果。桌面与 390px 手机视口均可进入相应功能。

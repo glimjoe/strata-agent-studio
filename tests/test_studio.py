@@ -100,6 +100,44 @@ class StudioTest(unittest.TestCase):
             self.assertEqual(row["status"], "completed", row["error"])
             self.assertEqual(row["result"]["citations"], [source["id"]])
 
+    def test_local_answer_quotes_saved_evidence_and_declines_missing_cost(self):
+        samples = [
+            ("任务中断后还能继续吗？", "任务中断后可以手动恢复，沿用原任务 ID。"),
+            ("还没提交的代码能被仓库索引搜到吗？", "仓库索引只读取已提交的代码。"),
+            ("同标题资料再次导入后，旧报告会变吗？", "同标题资料再次导入后，旧报告仍读取当次保存的来源副本。"),
+            ("换分支后还能看到之前的任务吗？", "同一仓库切换分支后仍可查看之前的任务。"),
+        ]
+        for i, (question, sentence) in enumerate(samples):
+            doc = self.s.kb.upload("QA 手册 " + str(i), "📘 简介。\n" * 35 + sentence)[0]
+            self.assertIn(doc["id"], [d["id"] for d in self.s.kb.search(question)])
+            row = self.wait(self.s.submit({"question": question, "mode": "simple", "backend": "local"}))
+            result = row["result"]
+            matched = result["excerpts"][doc["id"]]
+            self.assertEqual(matched["text"], sentence)
+            self.assertEqual(doc["body"][matched["start"]:][:len(sentence)], sentence)
+            self.assertIn(sentence, result["answer"])
+            self.s.kb.upload("QA 手册 " + str(i), "更新后的正文")
+            reopened = self.s.db.run(row["id"])["result"]
+            self.assertEqual(reopened["excerpts"][doc["id"]], matched)
+            self.assertEqual(next(d["body"] for d in reopened["sources"] if d["id"] == doc["id"]), doc["body"])
+        question = "这次服务中断造成了多少损失？"
+        self.s.kb.upload("QA 事故", "这次服务中断持续 20 分钟，损失还在核对中。")
+        result = self.wait(self.s.submit({"question": question, "mode": "simple", "backend": "local"}))["result"]
+        self.assertTrue(result["sources"])
+        self.assertFalse(result["excerpts"])
+        self.assertIn("缺少直接依据", result["answer"])
+
+    def test_inventory_includes_empty_files_and_counts_chunks(self):
+        for i in range(101):
+            (self.repo.path / f"00-{i:03}.md").write_text("" if i == 0 else "a" * 3700 if i == 1 else "hi")
+        subprocess.run(["git", "-C", str(self.repo.path), "add", "--all"], check=True)
+        subprocess.run(["git", "-C", str(self.repo.path), "-c", "user.name=QA", "-c",
+                        "user.email=qa@example.invalid", "commit", "-qm", "QA inventory"], check=True)
+        index = self.s.reindex()
+        self.assertEqual(index["paths"], [f"00-{i:03}.md" for i in range(100)])
+        self.assertEqual(index["files"], 100)
+        self.assertEqual(index["chunks"], 101)
+
     def test_index_replace_and_context_bounds(self):
         self.s.kb.upload("独立材料", "violet parcel calibration")
         hit = self.s.kb.search("violet parcel")[0]

@@ -41,11 +41,13 @@ HTTPS 必须通过证书验证，自建实例的企业 CA 由部署环境提供�
 
 ## OpenAI 凭据与模型
 
-读取顺序为：非空 `OPENAI_API_KEY` 环境变量 → `--key-file` 指向的文件。文件可以是一行原始密钥，也支持 `OPENAI_API_KEY=…`、`openai.api_key=…`、`api_key=…` 或 `key=…`。`.env` 不会被应用自动加载。
+工作台右下角「模型 → 管理模型服务」可配置多个 DeepSeek、ChatGPT 与自定义连接。每条连接有独立 Key，并与同一状态目录的仓库共用。账号目录、勾选与 Key 密文保存在状态根的 `repositories.sqlite3`，解密密钥为凭据目录中的 `model-provider.key`，沿用目录 `0700` 和文件 `0600` 的权限要求。换域需重新填写该地址的 Key。设置即刻生效，操作和默认地址见[工作台模型服务](MODEL_PROVIDERS.md)。
+
+启动配置的 OpenAI 连接按以下顺序读取凭据。非空 `OPENAI_API_KEY` 环境变量 → `--key-file` 指向的文件。文件可以是一行原始密钥，也支持 `OPENAI_API_KEY=…`、`openai.api_key=…`、`api_key=…` 或 `key=…`。`.env` 不会被应用自动加载。
 
 密钥在服务初始化时读取；修改后重启服务。`overview.configured` 只表示读到了非空密钥，实际账户权限与请求结果需要另外验证。未配置时可在界面选择本地策略，首次使用步骤见 [使用手册](USER_GUIDE.md)。
 
-当前适配器固定请求 `https://api.openai.com/v1/responses`，模型与推理强度分别是源码常量 `MODEL="gpt-6.1-terra"`、`EFFORT="high"`。没有 Studio 的 `--model` 参数，也没有读取 `OPENAI_MODEL` 或 `OPENAI_BASE_URL` 的配置逻辑。Git 调查命令中的 `--model` 指本机 Ollama，属于独立路径。
+启动配置固定请求 `https://api.openai.com/v1/responses`，模型与推理强度分别是源码常量 `MODEL="gpt-6.1-terra"`、`EFFORT="high"`。没有 Studio 的 `--model` 参数，也没有读取 `OPENAI_MODEL` 或 `OPENAI_BASE_URL` 的配置逻辑。Git 调查命令中的 `--model` 指本机 Ollama，属于独立路径。
 
 传输优先使用 PATH 中的 curl，没有 curl 时使用 urllib。curl 的连接超时为 12 秒、请求上限为 120 秒；失败不会自动切换为本地任务。研究可按原 ID 恢复，执行语义见 [使用手册](USER_GUIDE.md)。
 
@@ -54,14 +56,14 @@ HTTPS 必须通过证书验证，自建实例的企业 CA 由部署环境提供�
 | 场景 | 何时联网／传递什么 |
 | --- | --- |
 | 本地研究、检索、工作流、小镇、训练、常规本地评测 | 运行阶段使用本机代码、Git 与 SQLite；依赖安装另需下载包 |
-| OpenAI 研究或对话 | 发送问题、所选证据／记忆及相应角色输入；具体内容可在轨迹与上下文事件中核对 |
+| 在线研究或 OpenAI 对话 | 发送问题、所选证据／记忆及相应角色输入；具体内容可在轨迹与上下文事件中核对 |
 | 学术检索 `web:true` | 可请求 Crossref，发送检索词；本地策略也会使用此开关 |
 | 旅行 `live_data:true` | 请求 Open-Meteo 地理编码及天气、Wikipedia 地点和 OpenStreetMap Nominatim 住宿候选；不提供实时房价 |
 | BFCL | 首次通过 curl 从 GitHub 下载固定版本样本并缓存，再调用 OpenAI；普通本地评测不下载该题库 |
 | 双向盲评 | 把两份报告正文及部分来源片段发送到模型，交换顺序评审两次 |
 | GAIA 格式评分 | 使用本地提供的两段 JSONL 文本完成评分 |
 
-`backend:"local"` 只控制执行后端；学术检索和实时旅行各有独立开关。HTTP `/studio/api/runs` 省略 backend 时默认 OpenAI，低代码 `/integrations/research` 和内置 A2A 适配器默认使用 local。训练按钮显式使用 local。各入口默认值不要互相套用。
+`backend:"local"` 只控制执行后端；学术检索和实时旅行各有独立开关。HTTP `/studio/api/runs` 同时省略 backend 和 connection_id 时默认 OpenAI，低代码 `/integrations/research` 和内置 A2A 适配器默认使用 local。训练按钮显式使用 local。各入口默认值不要互相套用。
 
 ## 输入与索引限制
 

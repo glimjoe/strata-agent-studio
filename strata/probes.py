@@ -9,6 +9,14 @@ from decimal import Decimal
 MAX_BLOB = 131072
 
 
+def validate_path(path):
+    if (not isinstance(path, str) or len(path) > 512 or path.startswith("-")
+            or any(ord(c) < 32 for c in path)
+            or any(part in ("", ".", "..") for part in path.split("/"))):
+        raise ValueError("请输入仓库根目录下的相对文件路径")
+    path.encode("utf-8")
+
+
 def target_spec(spec):
     if not isinstance(spec, str) or len(spec) > 512 or any(ord(c) < 32 for c in spec):
         raise ValueError("目标必须为单行，最长 512 字符")
@@ -17,8 +25,7 @@ def target_spec(spec):
     if not match:
         raise ValueError("请输入 文件路径#/JSON指针 或 文件路径::文本")
     path, sep, operand = match.groups()
-    if any(s in ("", ".", "..") for s in path.split("/")) or path.startswith("-"):
-        raise ValueError("请输入仓库根目录下的相对文件路径")
+    validate_path(path)
     if sep == "#/":
         if re.search(r"~(?![01])", operand):
             raise ValueError("JSON 指针中的 ~ 须写作 ~0 或 ~1")

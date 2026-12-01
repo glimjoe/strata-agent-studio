@@ -76,6 +76,10 @@ Studio 的研究步骤缓存与任务终态分别落盘。恢复请求以条件�
 
 工作线程收尾时，`Database.finish_run` 在一次写事务内判定取消是否已受理，保存终态、结果或错误，并追加对应事件。A2A 提交在创建任务的事务中写入原有 `a2a-message` 映射，提交成功后才投递线程池。两处均沿用原任务 ID 和数据库布局。
 
+## 新增模型服务
+
+兼容 Responses、Chat Completions 或 Messages 的服务从工作台添加即可。若要为这种服务提供内置预设，在模型目录中登记默认地址、允许的接口格式和首选模型。遇到新的消息协议时，再补一个适配器处理请求、工具结果续接和响应解析，并用隔离端点跑通一轮带引文的研究。研究模式与工具继续使用同一执行路径。[模型目录](../strata/studio/providers.py) · [适配器](../strata/studio/model_protocols.py) · [完整接入与验收](MODEL_PROVIDERS.md)
+
 ## 新增一个研究模式
 
 1. 写一个接收 `Research` 的普通函数。通过 `collect`、`tool`、`write`、`review` 复用现有的检索、引用和检查点，返回与 `write()` 相同的报告结构。

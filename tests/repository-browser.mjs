@@ -37,7 +37,7 @@ export async function repositoryBrowser({send, evaluate, waitPage, click, errors
   const submit = async (question) => {
     await evaluate("document.querySelector('#question').value=" + literal(question));
     await click("#startResearch");
-    await waitPage("location.hash.startsWith('#run/') && document.querySelector('#view')?.textContent.includes('任务完成')");
+    await waitPage("location.hash.startsWith('#run/') && document.querySelector('#view')?.textContent.includes('任务完成') && !!document.querySelector('#view a[download]')");
     return evaluate("location.hash.split('/')[1]");
   };
 

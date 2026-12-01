@@ -26,6 +26,14 @@ export async function studioBrowser({
     await pageText(title);
   };
   await waitPage("!!document.querySelector('#startResearch')");
+  const menu = await evaluate(`(async () => {
+    const overview = await (await fetch('/studio/api/overview')).json();
+    return {
+      expected: overview.modes.map(id => [id, overview.mode_labels[id]]),
+      actual: Array.from(document.querySelector('#mode').options, o => [o.value, o.text])
+    };
+  })()`);
+  assert.deepEqual(menu.actual, menu.expected);
   await evaluate(
     "document.querySelector('#question').value='ReAct 与仓库提交证据'",
   );

@@ -5,28 +5,23 @@ import json
 import re
 import urllib.parse
 import urllib.request
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from jsonschema import Draft202012Validator
 
 from .. import engine
 from ..report import report
-from .model import obj, STRING
+from .model import obj
 from .knowledge import chunk, tokens
 
-CATALOG = {
-    "search_sources": (
-        "检索本工作区知识库与已索引仓库。返回可引用的原文片段。",
-        obj(query=STRING),
-    ),
-    "commit_history": ("读取当前固定 Git HEAD 的第一父链提交，核对主线历史。", obj()),
-    "trace_target": (
-        "追踪指定 Git 路径的历史值。使用 path#/JSON指针 或 path::文本。",
-        obj(target=STRING),
-    ),
-    "recall_memory": ("按关键词召回该工作区以往的记忆。", obj(query=STRING)),
-    "search_papers": (
-        "实时检索 Crossref 学术来源，返回标题、DOI 和出版元数据。",
-        obj(query=STRING),
-    ),
-}
+
+@dataclass(frozen=True)
+class Tool:
+    description: str
+    parameters: dict
+    handler: Callable
+    requires_web: bool = False
 
 
 def remote_json(url, params, timeout=12):
@@ -83,63 +78,65 @@ class Registry:
             {
                 "type": "function",
                 "name": name,
-                "description": desc,
-                "parameters": schema,
+                "description": tool.description,
+                "parameters": tool.parameters,
                 "strict": True,
             }
-            for name, (desc, schema) in CATALOG.items()
-            if web or name != "search_papers"
+            for name, tool in CATALOG.items()
+            if web or not tool.requires_web
         ]
 
     def call(self, name, args, *, head, scope, web=False, repository_id=None, branch=None):
-        if name not in CATALOG or (name == "search_papers" and not web):
+        tool = CATALOG.get(name)
+        if tool is None or (tool.requires_web and not web):
             raise ValueError("工具不在本次运行的目录中")
-        keys = CATALOG[name][1]["required"]
-        if (
-            not isinstance(args, dict)
-            or set(args) != set(keys)
-            or any(
-                not isinstance(v, str) or not 0 < len(v) <= 512 for v in args.values()
-            )
-        ):
+        if not Draft202012Validator(tool.parameters).is_valid(args):
             raise ValueError("工具参数与公开 schema 不匹配")
-        if name == "search_sources":
-            return self.kb.search(args["query"], 4, head=head)
-        if name == "commit_history":
-            commits, bounded = self.repo.history(head, 12)
-            return [
-                chunk(
-                    "Git 第一父链",
-                    f"git:{head}",
-                    json.dumps(commits, ensure_ascii=False)[:7000]
-                    + ("\n仅显示最近 12 次提交" if bounded else ""),
-                    "git",
-                )
-            ]
-        if name == "trace_target":
-            s = engine.start(
-                self.db,
-                self.repo,
-                "追踪 " + args["target"],
-                target=args["target"],
-                head=head,
-                repository_id=repository_id,
-                branch=branch,
+        return tool.handler(self, args, head=head, scope=scope, repository_id=repository_id,
+                            branch=branch)
+
+    def search_sources(self, args, *, head, **_):
+        return self.kb.search(args["query"], 4, head=head)
+
+    def commit_history(self, args, *, head, **_):
+        commits, bounded = self.repo.history(head, 12)
+        return [
+            chunk(
+                "Git 第一父链",
+                f"git:{head}",
+                json.dumps(commits, ensure_ascii=False)[:7000]
+                + ("\n仅显示最近 12 次提交" if bounded else ""),
+                "git",
             )
-            s = engine.advance(self.db, s, 132)
-            r = report(s)
-            text = json.dumps(
-                {
-                    "summary": r["summary"],
-                    "changes": r["changes"],
-                    "window": r["total"],
-                    "truncated": s["truncated"],
-                },
-                ensure_ascii=False,
-            )
-            return [chunk(args["target"], "run:" + s["id"], text, "git")]
-        if name == "search_papers":
-            return papers(args["query"])
+        ]
+
+    def trace_target(self, args, *, head, repository_id, branch, **_):
+        s = engine.start(
+            self.db,
+            self.repo,
+            "追踪 " + args["target"],
+            target=args["target"],
+            head=head,
+            repository_id=repository_id,
+            branch=branch,
+        )
+        s = engine.advance(self.db, s, 132)
+        r = report(s)
+        text = json.dumps(
+            {
+                "summary": r["summary"],
+                "changes": r["changes"],
+                "window": r["total"],
+                "truncated": s["truncated"],
+            },
+            ensure_ascii=False,
+        )
+        return [chunk(args["target"], "run:" + s["id"], text, "git")]
+
+    def search_papers(self, args, **_):
+        return papers(args["query"])
+
+    def recall_memory(self, args, *, scope, **_):
         query = set(tokens(args["query"]))
         matches = sorted(
             self.db.memories(scope),
@@ -151,3 +148,18 @@ class Registry:
             for m in matches[:4]
             if query.intersection(tokens(m["body"]))
         ]
+
+
+TOOL_TEXT = {"type": "string", "minLength": 1, "maxLength": 512}
+CATALOG = {
+    "search_sources": Tool("检索本工作区知识库与已索引仓库。返回可引用的原文片段。",
+                           obj(query=TOOL_TEXT), Registry.search_sources),
+    "commit_history": Tool("读取当前固定 Git HEAD 的第一父链提交，核对主线历史。",
+                           obj(), Registry.commit_history),
+    "trace_target": Tool("追踪指定 Git 路径的历史值。使用 path#/JSON指针 或 path::文本。",
+                         obj(target=TOOL_TEXT), Registry.trace_target),
+    "recall_memory": Tool("按关键词召回该工作区以往的记忆。",
+                          obj(query=TOOL_TEXT), Registry.recall_memory),
+    "search_papers": Tool("实时检索 Crossref 学术来源，返回标题、DOI 和出版元数据。",
+                          obj(query=TOOL_TEXT), Registry.search_papers, requires_web=True),
+}

@@ -46,7 +46,7 @@ sequenceDiagram
 | 仓库目录、分支拉取与空间选择 | [工作区管理](../strata/studio/workspaces.py)、[Git 子进程](../strata/studio/git_process.py)、[仓库凭据](../strata/studio/repository_credentials.py) | 目录发布记录、固定对象库、分代工作树、Service 租约和显式请求作用域；核对中断、跨仓库 ID、PAT 脱敏与旧 CLI |
 | Git 证据、回滚检测 | [旧引擎](../strata/engine.py)、[Git 对象读取](../strata/repository.py)、[观察规则](../strata/probes.py)、[报告](../strata/report.py) | `trace_target` 和独立 CLI 都使用这套引擎。核对第一父链、来源 SHA、文件缺失与数据类型；详见 [Git 调查指南](GIT_AGENT.md) |
 | 检索/记忆 | [knowledge.py](../strata/studio/knowledge.py)、[tools.py](../strata/studio/tools.py)、[research.py](../strata/studio/research.py) | Git 资料按提交分区；用户同标题资料重新导入会替换旧切片。BM25 和语料 SVD 结果按倒数排名融合；上下文预算同时留给证据与记忆 |
-| 手写策略、图编排 | [research.py](../strata/studio/research.py)、[workflow.py](../strata/studio/workflow.py) | workflow 校验节点、重复边、环、输入类型和唯一输出，再由研究器沿边传递结果；保存图和运行图都需要复验 |
+| 研究模式、图编排 | [模式表](../strata/studio/modes.py)、[共享研究步骤](../strata/studio/research.py)、[图校验](../strata/studio/workflow.py) | 模式表提供名称、执行函数和菜单可用条件。工作流校验节点、重复边、环、输入类型和唯一输出，再由研究器沿边传递结果。[研究执行基线](../.agents/notes/implemented/architecture/2026-12-01-studio-research-runtime.md) |
 | 第三方多智能体框架 | [frameworks.py](../strata/studio/frameworks.py)、[bridge.py](../strata/studio/bridge.py)、[worker.py](../strata/studio/worker.py) | LangGraph、AutoGen 在主解释器。AgentScope、CAMEL 由隔离子进程发出角色操作，主进程持有工具与模型；涉及环境的修改也要检查 [安装器](../scripts/framework_envs.py) |
 | MCP / A2A / ANP / 低代码 | [MCP 服务](../strata/studio/mcp_server.py)、[MCP 客户端](../strata/studio/mcp_client.py)、[协议](../strata/studio/protocols.py)、[集成定义](../strata/studio/integrations.py) | A2A 与 Studio HTTP 共享任务，MCP 为 stdio 子进程。交换参数或返回字段时同时更新客户端、样例与[接口手册](INTERFACES.md) |
 | 旅行、小镇 | [travel.py](../strata/studio/travel.py)、[town.py](../strata/studio/town.py) | 旅行一次会话调用地点、天气、住宿工具；小镇把居民、关系和时钟持久化，居民记忆以独立 scope 召回。离线和实时来源分别验证 |
@@ -74,9 +74,17 @@ Studio 的研究步骤缓存与任务终态分别落盘。恢复请求以条件�
 
 变更表结构时检查已有 SQLite 文件的升级路径。建表发生在 [Store](../strata/store.py) 与 [Database](../strata/studio/db.py) 初始化处。目前没有独立的 schema 迁移版本管理器。[异路径迁移与读回验证](MIGRATION.md)
 
-## 例：给研究 Agent 增加一个证据工具
+工作线程收尾时，`Database.finish_run` 在一次写事务内判定取消是否已受理，保存终态、结果或错误，并追加对应事件。A2A 提交在创建任务的事务中写入原有 `a2a-message` 映射，提交成功后才投递线程池。两处均沿用原任务 ID 和数据库布局。
 
-1. 从 [Registry](../strata/studio/tools.py) 的 `CATALOG` 和 `Registry.call` 开始。已有 `commit_history` 展示了无参数工具怎样读取固定 HEAD，`search_sources` 展示了如何返回带 ID、标题、正文、来源的切片。
-2. 为新工具定义输入类型、边界及凭何种资料形成结论。现有公共参数校验假设输入值为字符串；数值、布尔或可选字段需要一起调整校验与测试。涉及 Git 时使用本轮的 `head`。需要外网的能力要遵守研究请求的 `web` 选择。
-3. 明确暴露面。研究调用来自 Registry；MCP 有独立的装饰器及工具列表，本地策略也显式选择工具。需要接入哪个入口，就在那个入口注册并验证。
-4. 写一条成功调用和一条无效参数用例。在研究台检查 `tool.call`、`tool.result`、`context.packed` 和报告引用，最后用另一个任务 ID 再跑一次，避免旧检查点掩盖改动。
+## 新增一个研究模式
+
+1. 写一个接收 `Research` 的普通函数。通过 `collect`、`tool`、`write`、`review` 复用现有的检索、引用和检查点，返回与 `write()` 相同的报告结构。
+2. 在 [modes.py](../strata/studio/modes.py) 的 `MODES` 登记稳定 ID、菜单名称和执行函数。需要隔离解释器的模式可参照 CAMEL 的可用条件；新增 SDK 还需实现相应适配器并提供安装依赖。已保存任务用原 ID 查找模式，改显示名可保留原 ID。
+3. 从研究台选择新模式，用合成资料核对报告引用和预期事件。浏览器从 overview 读取名称；没有专用拓扑图的模式会显示问题、策略名称和报告。
+
+## 新增一个证据工具
+
+1. 在 [tools.py](../strata/studio/tools.py) 写处理函数，在 `CATALOG` 加一条 `Tool(描述, 参数 schema, 处理函数)`。处理函数接收工具参数以及宿主提供的固定 HEAD、记忆作用域和仓库身份，返回带 ID、标题、来源、正文和 origin 的切片。可参考 `Registry.search_sources`。
+2. 用 `obj(...)` 声明严格对象参数与边界。模型工具目录和服务端校验共用该 schema，例如整数范围可用 `{"type": "integer", "minimum": 1, "maximum": 4}`。联网工具在定义中设置 `requires_web=True`。本地确定性策略需要主动调用时，在对应策略里选择该工具。
+3. MCP 的公开工具清单独立维护。需要对外开放时，再在 [mcp_server.py](../strata/studio/mcp_server.py) 加装饰器并复验 stdio 调用。
+4. 测试一次有效调用、越界或多余参数，以及一次通过研究入口的运行。核对 `tool.result` 的来源 ID 出现在报告中；参考 [注册模式与整数工具的用例](../tests/test_studio.py)。

@@ -8,6 +8,8 @@ import threading
 from collections import Counter
 from pathlib import PurePosixPath
 
+from .db import stamp
+
 try:
     import numpy as np
 except ImportError:
@@ -130,12 +132,23 @@ class Knowledge:
 
     def replace(self, origin, rows):
         with self.lock, self.db.connect() as db:
+            if origin == "guide":
+                # Opening an MCP session seeds the same guides as the host.
+                saved = db.execute("SELECT * FROM documents WHERE origin='guide' ORDER BY id")
+                if sorted(rows, key=lambda row: row["id"]) == [dict(row) for row in saved]:
+                    return
             db.execute("DELETE FROM documents WHERE origin=?", (origin,))
             db.executemany(
                 "INSERT OR REPLACE INTO documents VALUES(:id,:title,:source,:body,:origin)",
                 rows,
             )
-            self.cache = {}
+            db.execute("""
+                INSERT INTO studio_objects(kind,id,value,updated)
+                VALUES('workspace','corpus_revision','1',?)
+                ON CONFLICT(kind,id) DO UPDATE SET value=CAST(value AS INTEGER)+1,
+                                                   updated=excluded.updated
+            """, (stamp(),))
+            self.cache.clear()
 
     def upload(self, title, body):
         if (
@@ -209,16 +222,16 @@ class Knowledge:
     def docs(self, head=None):
         head = head or (self.db.get("workspace", "index") or {}).get("sha", "")
         with self.db.connect() as db:
-            return [
-                dict(r)
-                for r in db.execute(
-                    "SELECT * FROM documents WHERE (origin NOT LIKE 'repo:%' AND origin != 'repo') OR origin=? ORDER BY id",
-                    ("repo:" + head,),
-                )
-            ]
+            return self._documents(db, head)
 
-    def _build(self, head):
-        docs = self.docs(head)
+    @staticmethod
+    def _documents(db, head):
+        return [dict(r) for r in db.execute(
+            "SELECT * FROM documents WHERE (origin NOT LIKE 'repo:%' AND origin != 'repo') OR origin=? ORDER BY id",
+            ("repo:" + head,),
+        )]
+
+    def _build(self, docs):
         counts = [
             Counter(tokens(d["title"] + " " + d["title"] + " " + d["body"]))
             for d in docs
@@ -250,11 +263,20 @@ class Knowledge:
             return []
         with self.lock:
             head = head or (self.db.get("workspace", "index") or {}).get("sha", "")
-            if head not in self.cache:
+            with self.db.connect() as db:
+                # Read the revision and its rows from the same SQLite snapshot.
+                db.execute("BEGIN")
+                version = db.execute(
+                    "SELECT value FROM studio_objects WHERE kind='workspace' AND id='corpus_revision'"
+                ).fetchone()
+                key = (head, version[0] if version else "0")
+                if key not in self.cache:
+                    rows = self._documents(db, head)
+            if key not in self.cache:
                 if len(self.cache) >= 3:
                     self.cache.clear()
-                self.cache[head] = self._build(head)
-            docs, counts, idf, lsa = self.cache[head]
+                self.cache[key] = self._build(rows)
+            docs, counts, idf, lsa = self.cache[key]
         if not docs:
             return []
         q = Counter(tokens(query[:1500]))

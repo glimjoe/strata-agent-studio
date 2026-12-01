@@ -1,5 +1,9 @@
+import asyncio
+import json
 import os
+import sqlite3
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -11,9 +15,11 @@ from unittest.mock import patch
 from strata.demo import demo_repo
 from strata.repository import Repository
 from strata.studio.knowledge import context_pack
-from strata.studio.model import OpenAI
+from strata.studio.model import OpenAI, obj
+from strata.studio.modes import MODES, Mode
 from strata.studio.protocols import discovery, rpc
 from strata.studio.service import Service
+from strata.studio.tools import CATALOG, Tool
 from strata.studio.workflow import DEFAULT, order
 
 
@@ -62,6 +68,37 @@ class StudioTest(unittest.TestCase):
         for graph in [cyclic, {"nodes": [{"id": "x", "op": "write"}], "edges": []}]:
             with self.assertRaises(ValueError):
                 order(graph)
+
+    def test_registered_mode_and_typed_tool_run_through_research(self):
+        source = self.s.kb.upload("QA lookup", "goldfinchevidence")[0]
+        schema = obj(limit={"type": "integer", "minimum": 1, "maximum": 4})
+
+        def lookup(registry, args, *, head, **_):
+            return registry.kb.search("goldfinchevidence", args["limit"], head=head)
+
+        def strategy(research):
+            research.tool("QA", "qa_lookup", {"limit": 1})
+            return research.write()
+
+        registry = self.s.tools
+        context = {"head": self.repo.head(), "scope": "workspace"}
+        with (
+            patch.dict(CATALOG, qa_lookup=Tool("QA lookup", schema, lookup)),
+            patch.dict(MODES, qa_strategy=Mode("QA strategy", strategy)),
+        ):
+            specs = {tool["name"]: tool for tool in registry.specs()}
+            self.assertEqual(specs["qa_lookup"]["parameters"], schema)
+            self.assertNotIn("search_papers", specs)
+            for args in ({"limit": True}, {"limit": 5}, {}, {"limit": 1, "extra": 0}):
+                with self.subTest(args=args), self.assertRaises(ValueError):
+                    registry.call("qa_lookup", args, **context)
+            for name in ("unknown", "search_papers"):
+                with self.assertRaises(ValueError):
+                    registry.call(name, {"query": "qa"}, **context)
+            row = self.wait(self.s.submit({"question": "QA", "mode": "qa_strategy",
+                                           "backend": "local"}))
+            self.assertEqual(row["status"], "completed", row["error"])
+            self.assertEqual(row["result"]["citations"], [source["id"]])
 
     def test_index_replace_and_context_bounds(self):
         self.s.kb.upload("独立材料", "violet parcel calibration")
@@ -206,6 +243,112 @@ class StudioTest(unittest.TestCase):
             world = self.s.town.tick()
         self.assertTrue(world["relations"])
         self.assertEqual(world["tick"], 15)
+
+    def test_cancel_as_soon_as_completion_event_is_visible(self):
+        database = self.s.db
+        connect = database.connect
+        cancellations = []
+
+        @contextmanager
+        def cancel_after_commit():
+            with connect() as conn:
+                yield conn
+                changed = conn.total_changes
+            if changed and not cancellations:
+                with connect() as reader:
+                    event = reader.execute(
+                        "SELECT run_id FROM studio_events WHERE action='run.completed'"
+                    ).fetchone()
+                if event:
+                    # Cancel at the first commit visible to an independent reader.
+                    cancellations.append(event["run_id"])
+                    self.s.cancel(event["run_id"])
+
+        with patch.object(database, "connect", cancel_after_commit):
+            rid = self.s.submit({"question": "ReAct", "backend": "local"})
+            self.s.pool.shutdown(wait=True)
+        self.assertEqual(cancellations, [rid])
+        row = database.run(rid)
+        self.assertEqual(row["status"], "completed")
+        self.assertTrue(row["result"]["answer"])
+        terminal = {"run.completed", "run.failed", "run.cancelled"}
+        self.assertEqual([e["action"] for e in database.events_after(rid)
+                          if e["action"] in terminal], ["run.completed"])
+
+    def test_a2a_mapping_failure_rolls_back_before_dispatch(self):
+        body = {"jsonrpc": "2.0", "id": 1, "method": "message/send", "params": {
+            "message": {"role": "user", "messageId": "qa-retry",
+                        "parts": [{"kind": "text", "text": "ReAct"}]},
+            "configuration": {"blocking": False},
+        }}
+        with self.s.db.connect() as conn:
+            conn.execute("""CREATE TRIGGER reject_mapping BEFORE INSERT ON studio_objects
+                WHEN NEW.kind='a2a-message' BEGIN SELECT RAISE(ABORT, 'QA fault'); END""")
+        with patch.object(self.s.pool, "submit", wraps=self.s.pool.submit) as dispatch:
+            with self.assertRaisesRegex(sqlite3.IntegrityError, "QA fault"):
+                rpc(self.s, "research", body)
+            self.assertEqual(self.s.db.list_runs(), [])
+            dispatch.assert_not_called()
+        with self.s.db.connect() as conn:
+            conn.execute("DROP TRIGGER reject_mapping")
+        with ThreadPoolExecutor(max_workers=4) as callers:
+            ids = list(callers.map(lambda _: rpc(self.s, "research", body)["result"]["id"],
+                                   range(4)))
+        self.assertEqual(len(set(ids)), 1)
+        self.assertEqual(self.wait(ids[0])["status"], "completed")
+        self.s.close()
+        self.s = Service(self.tmp.name, self.repo, model=OpenAI())
+        self.addCleanup(self.s.close)
+        self.assertEqual(rpc(self.s, "research", body)["result"]["id"], ids[0])
+        self.assertEqual(len(self.s.db.list_runs()), 1)
+
+    def test_open_mcp_session_reads_replaced_document(self):
+        from mcp import ClientSession, StdioServerParameters
+        from mcp.client.stdio import stdio_client
+
+        title = "QA field manual"
+        old, new = "amberwalrusevidence", "cobaltibisevidence"
+        old_id = self.s.kb.upload(title, old)[0]["id"]
+        report = self.wait(self.s.submit({"question": old, "backend": "local"}))
+        self.assertIn(old_id, report["result"]["citations"])
+
+        async def check():
+            params = StdioServerParameters(command=sys.executable, args=[
+                "-B", "-m", "strata.studio.mcp_server", "--repo", str(self.repo.path),
+                "--state", str(self.s.directory), "--head", self.repo.head(),
+            ])
+            async with asyncio.timeout(25), stdio_client(params) as (reader, writer):
+                async with ClientSession(reader, writer) as session:
+                    await session.initialize()
+
+                    async def hits(query):
+                        result = await session.call_tool("search_sources", {"query": query})
+                        self.assertFalse(result.isError)
+                        return [doc["id"] for doc in json.loads(result.content[0].text)]
+
+                    before = await hits(old)
+                    new_id = self.s.kb.upload(title, new)[0]["id"]
+                    return before, new_id, await hits(new), await hits(old)
+
+        before, new_id, after, obsolete = asyncio.run(check())
+        self.assertIn(old_id, before)
+        self.assertIn(new_id, after)
+        self.assertNotIn(old_id, obsolete)
+        self.assertEqual(self.s.db.run(report["id"])["result"], report["result"])
+
+    def test_a2a_dispatch_failure_is_recoverable_on_original_id(self):
+        body = {"jsonrpc": "2.0", "id": 1, "method": "message/send", "params": {
+            "message": {"role": "user", "messageId": "qa-dispatch",
+                        "parts": [{"kind": "text", "text": "ReAct"}]},
+        }}
+        with patch.object(self.s.pool, "submit", side_effect=RuntimeError("executor closed")):
+            task = rpc(self.s, "research", body)["result"]
+        rid = task["id"]
+        self.assertEqual(task["status"]["state"], "failed")
+        self.assertEqual([e["action"] for e in self.s.db.events_after(rid)], ["run.failed"])
+        self.assertEqual(rpc(self.s, "research", body)["result"]["id"], rid)
+        self.s.resume(rid)
+        self.assertEqual(self.wait(rid)["status"], "completed")
 
     def test_recovery_reuses_tool_observations(self):
         class Broken:

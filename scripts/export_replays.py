@@ -91,7 +91,7 @@ def export(db, args):
             "id": "git",
             "title": "查出版本变更的原始提交",
             "kind": "ReAct · Git",
-            "summary": "可复核的 2.0.0 提交",
+            "summary": f"提交 {sha[:9]} 首次将版本号设为 2.0.0。",
             "question": "哪个提交首次把本仓库的版本号设为 2.0.0？",
             "events": research,
             "outcome": re.sub(r"run:[a-f0-9]{32}", "原始 Git 调查", result["answer"]),
@@ -117,7 +117,7 @@ def export(db, args):
             "id": "policy",
             "title": "训练一个两步工具策略",
             "kind": "SFT → GRPO",
-            "summary": "同一留出集的三次对照",
+            "summary": f"在 {trained['test_size']} 道留出题上，训练前答对 {score('initial')} 道，监督微调后答对 {score('sft')} 道，GRPO 后答对 {score('grpo')} 道。",
             "question": "在同一组未参与训练的措辞组合上，策略能否正确选工具并执行核验？",
             "success": [d["success"] for _, op, d in history if op == "train.metric"],
             "events": [
@@ -146,7 +146,7 @@ def export(db, args):
             "id": "trip",
             "title": "为成都编排一日行程",
             "kind": "MCP · 多角色",
-            "summary": "一次协商，三个工具",
+            "summary": f"这份成都行程安排了 {len(travel['days'][0]['stops'])} 个地点，并找到了 {len(travel['hotel'].get('options', []))} 个住宿候选。费用只计入有价格的项目。",
             "question": "景点、天气、住宿研究员如何共用一次 MCP 连接并形成行程？",
             "events": trace,
             "outcome": "该次查询安排的地点为 "

@@ -9,8 +9,9 @@ export async function repositoryBrowser({send, evaluate, waitPage, click, errors
   const clickButton = (container, text) => evaluate(button(container, text) + ".click()");
   const card = selector => "document.querySelector(" + literal(selector) + ")";
   const navigateCatalog = async () => {
-    await waitPage("!!" + button(card("#nav"), "▱仓库管理"));
-    await clickButton(card("#nav"), "▱仓库管理");
+    await waitPage("!!document.querySelector('#moreNav summary')");
+    await click("#moreNav summary");
+    await click('#moreNav a[href="#repositories"]');
     await waitPage("!!" + repo("bootstrap"));
   };
   const addRepo = async (url, name) => {

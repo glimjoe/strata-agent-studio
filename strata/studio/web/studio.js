@@ -1,14 +1,4 @@
-"use strict";
-const NAV = {
-  research: ["◈", "研究台"],
-  repositories: ["▱", "仓库管理"],
-  workflow: ["⌘", "工作流"],
-  knowledge: ["▤", "知识与记忆"],
-  travel: ["⌖", "旅行规划"],
-  town: ["▦", "赛博小镇"],
-  labs: ["∿", "训练与评测"],
-  protocol: ["⇄", "协议中心"],
-};
+import { element as E, originalLink, researchReport, sourceLocation } from "./research-report.js";
 const STATUS = {
   queued: "已排队",
   running: "运行中",
@@ -77,14 +67,7 @@ let home,
   epoch = 0,
   graph,
   selectedNPC = "lin",
-  preferred = "openai",
-  parentRun = null;
-const E = (tag, cls, text) => {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text !== undefined) e.textContent = text;
-  return e;
-};
+  preferred = "openai";
 const box = (cls, ...children) => {
   const e = E("div", cls);
   e.append(...children.filter((x) => x != null));
@@ -199,14 +182,14 @@ async function submit(data) {
   const row = await api("runs", data);
   go("run/" + row.id);
 }
-function recentTable(rows) {
+function recentTable(rows, emptyText = "还没有运行记录。提交一个问题后，结果和过程会保存在这里。") {
   const t = box("table");
   if (!rows.length)
     t.append(
       E(
         "div",
         "empty",
-        "还没有运行记录。提交一个问题后，结果和过程会保存在这里。",
+        emptyText,
       ),
     );
   for (const r of rows)
@@ -230,28 +213,10 @@ function btnRow(title, sub, fn, tag) {
   return e;
 }
 function sourceRow(s) {
-  return btnRow(s.title, s.source, () => {
-    const footer = box("chips", P(s.source));
-    let href = null;
-    if (/^https?:\/\//.test(s.source)) href = s.source;
-    const git = /^git:([a-f0-9]{40,64})(?::(.+?)#(L\d+-L\d+))?$/.exec(s.source);
-    if (git && home.repository_url) {
-      const prefix = home.repository_url + (home.repository_provider === "gitlab" ? "/-" : "");
-      const lines = home.repository_provider === "gitlab" ? git[3]?.replace("-L", "-") : git[3];
-      href = git[2]
-        ? prefix + "/blob/" + git[1] + "/" +
-          git[2].split("/").map(encodeURIComponent).join("/") + "#" + lines
-        : prefix + "/commit/" + git[1];
-    }
-    if (/^run:[a-f0-9]{32}$/.test(s.source))
-      href = scope + "/git?run=" + s.source.slice(4);
-    if (href) {
-      const a = E("a", "link", "打开原始来源 ↗");
-      a.href = href;
-      a.target = "_blank";
-      a.rel = "noopener noreferrer";
-      footer.append(a);
-    }
+  const location = sourceLocation(s.source, home, scope);
+  return btnRow(s.title, location.label, () => {
+    const footer = box("chips", P(location.label));
+    if (location.href) footer.append(originalLink(location.href));
     dialog(s.title, E("div", "chip", s.id), E("p", "result", s.body), footer);
   });
 }
@@ -387,14 +352,6 @@ async function repositories(token) {
 function section(t, tail) {
   return box("sectionhead", E("h2", "", t), tail);
 }
-function stat(labelText, num, desc) {
-  return box(
-    "card stat",
-    E("span", "typeword", labelText),
-    E("strong", "", num),
-    E("span", "muted small", desc),
-  );
-}
 function topology(c, mode) {
   const rect = c.getBoundingClientRect(),
     w = rect.width,
@@ -493,99 +450,58 @@ function topology(c, mode) {
     g.fillText(s, x * w, y * h + 25);
   }
 }
-function research() {
-  const q = area(),
-    mode = select(home.mode_labels, "react"),
-    provider = backend(),
-    web = input("", "checkbox");
+function research(parentId) {
+  const q = area(), mode = select(home.mode_labels, "react"), provider = backend();
+  const web = input("", "checkbox"), options = E("details", "research-options");
+  const method = E("span", "method"), c = E("canvas");
   q.id = "question";
-  q.placeholder = "输入想调查的问题，例如：这个仓库如何保证调查可恢复？";
+  q.placeholder = parentId ? "在上一次回答的基础上，你还想了解什么？" : "例如：这个项目最近有哪些提交？";
   mode.id = "mode";
-  const c = E("canvas");
-  const schematic = box(
-    "card topo",
-    E("div", "small", "运行拓扑"),
-    E("h2", "", "ReAct"),
-    c,
-    box(
-      "row",
-      E("span", "", "决策 → 观察 → 复核"),
-      E("span", "", "工具可追溯"),
-    ),
-  );
-  mode.onchange = () => {
-    schematic.querySelector("h2").textContent = home.mode_labels[mode.value];
-    topology(c, mode.value);
-  };
-  const samples = box(
-    "samples",
-    ...[
-      "这个仓库如何做断点恢复？",
-      "比较 ReAct、计划执行与反思",
-      "用提交历史核对项目的演进",
-    ].map((s) =>
-      btn(s, () => {
-        q.value = s;
-        q.focus();
-      }),
-    ),
-  );
-  const start = btn(
-    "开始研究 →",
-    () => {
-      if (!q.value.trim()) throw Error("请输入问题");
-      return submit({
-        question: q.value,
-        mode: mode.value,
-        backend: provider.value,
-        web: web.checked,
-        parent: parentRun || undefined,
-        graph:
-          mode.value === "workflow" ? graph || home.default_graph : undefined,
-      });
-    },
-    "primary",
-  );
+  const online = provider.querySelector('option[value="openai"]');
+  online.textContent = home.configured ? "OpenAI · " + home.model + " / " + home.effort : "OpenAI（尚未配置密钥）";
+  online.disabled = !home.configured;
+  provider.querySelector('option[value="local"]').textContent = "本地检索 · 摘录项目资料";
+  const optionLabel = E("summary", "", "研究选项");
+  const diagram = box("topo", E("h3", "", "执行方式"), c);
+  function updateMethod() {
+    method.textContent = (provider.value === "local" ? "本地检索" : "使用 OpenAI")
+      + (web.checked ? " · 联网查论文" : "");
+  }
+  provider.addEventListener("change", updateMethod);
+  web.onchange = updateMethod;
+  updateMethod();
+  options.append(optionLabel, box("option-fields",
+    field("研究策略", mode), field("回答方式", provider), label("联网检索学术来源 ", web), diagram));
+  function draw() { if (options.open) topology(c, mode.value); }
+  options.ontoggle = draw;
+  mode.onchange = draw;
+  const start = btn("开始查找 →", () => {
+    if (!q.value.trim()) { q.focus(); throw Error("请先写下你的问题"); }
+    return submit({
+      question: q.value, mode: mode.value, backend: provider.value, web: web.checked,
+      parent: parentId || undefined,
+      graph: mode.value === "workflow" ? graph || home.default_graph : undefined,
+    });
+  }, "primary");
   start.id = "startResearch";
-  const composer = box(
-    "hero",
-    E("h2", "", parentRun ? "基于上次结论继续提问" : "发起一项研究"),
-    q,
-    box(
-      "options",
-      label("策略 ", mode),
-      label("引擎 ", provider),
-      label("检索学术来源 ", web),
-    ),
-    box("row", E("span", "mist", "每次运行独立保存"), start),
-    samples,
-  );
-  view.append(
-    heading("研究台", "提交问题，查看智能体如何选择工具、交换证据和形成结论。"),
-    box("grid two", composer, schematic),
-    section("工作区概况"),
-    box(
-      "grid three",
-      stat(
-        "已索引资料",
-        home.index.chunks,
-        "来自 " + home.index.files + " 个已提交文件",
-      ),
-      stat(
-        "运行记录",
-        home.runs.length,
-        home.runs.filter((x) => x.status === "completed").length + " 项已完成",
-      ),
-      stat("长期记忆", home.memory_count, "情景、语义与程序记忆"),
-    ),
-    section("最近运行", E("span", "mist", home.repo)),
-    recentTable(home.runs.slice(0, 10)),
-  );
-  requestAnimationFrame(() => topology(c, mode.value));
+  const caption = E("label", "question-label", parentId ? "你的追问" : "你的问题");
+  caption.htmlFor = q.id;
+  const composer = box("composer", caption, q, box("composer-tools", method, options, start));
+  const samples = box("samples", ...["最近有哪些 Git 提交？", "任务中断后，还能接着做吗？"].map(example =>
+    btn(example, () => { q.value = example; q.focus(); })));
+  const library = card("项目资料",
+    btnRow("查找或添加资料", "已索引 " + home.index.files + " 个已提交文件", () => go("knowledge")),
+    btnRow("查看仓库和分支", home.repo + (home.branch ? " · " + home.branch : ""), () => go("repositories")));
+  library.classList.add("library-card");
+  const history = home.runs.filter(r => r.kind === "research").slice(0, 5);
+  view.append(heading(parentId ? "继续追问" : "你想了解这个项目的什么？",
+    parentId ? "新问题会带上上一次回答的摘要。" : "从项目文档和提交记录里查找依据，读完可以打开原文。"),
+    composer, samples, box("home-lower",
+      box("", section("最近的问题", btn("全部记录", () => go("recent"), "textbtn")),
+        recentTable(history, "还没有提问记录。第一次查找后，可以从这里重新打开回答。")), library));
 }
 function renderTrace(root, events) {
-  root.replaceChildren();
-  for (const e of [...events].reverse()) {
+  for (const e of events) {
     const d = E("details"),
       s = E("summary");
     s.append(E("b", "", e.role + " · "), ACT[e.action] || e.action);
@@ -661,10 +577,7 @@ function renderOutcome(row, root) {
     return;
   }
   if (row.kind === "research") {
-    root.append(E("div", "result", r.answer));
-    if (r.limitations?.length)
-      root.append(E("p", "notice", r.limitations.join(" · ")));
-    root.append(section("引用来源"), ...r.sources.map(sourceRow));
+    root.append(researchReport(row, home, scope));
   } else if (row.kind === "travel") {
     root.append(
       box(
@@ -793,85 +706,85 @@ async function runView(id, token) {
   if (epoch !== token) return;
   const events = await api("runs/" + id + "/events");
   if (epoch !== token) return;
-  const status = badge(STATUS[row.status]),
-    trace = box("trace"),
-    out = box(""),
-    controls = box("actions");
-  const reg = () => {
-    controls.replaceChildren(
-      btn("返回研究台", () => {
-        parentRun = null;
-        go("research");
-      }),
-    );
-    if (["failed", "cancelled", "interrupted"].includes(row.status))
-      controls.append(
-        btn(
-          "恢复运行",
-          async () => {
-            await api("runs/" + id + "/resume", {});
-            render();
-          },
-          "primary",
-        ),
-      );
-    if (["queued", "running"].includes(row.status))
-      controls.append(
-        btn("取消任务", async () => {
-          await api("runs/" + id + "/cancel", {});
-        }),
-      );
-    if (row.status === "completed") {
-      const a = E("a", "link", "导出报告 ↓");
-      a.href = scope + "/studio/api/runs/" + id + "/export";
-      a.download = "";
-      controls.append(a);
-      if (row.kind === "research")
-        controls.append(
-          btn(
-            "继续追问",
-            () => {
-              parentRun = id;
-              go("research");
-            },
-            "primary",
-          ),
-        );
-    }
-  };
-  reg();
-  view.append(
-    heading(KIND[row.kind] + "运行", row.request.question, status),
-    P("分支 " + (row.request.branch ?? "未知") + " · 固定 HEAD " + row.request.head),
-    controls,
-    section("运行详情", E("span", "folio", id.slice(0, 9))),
-    box("grid two", card("结果", out), card("执行轨迹", trace)),
-  );
-  renderOutcome(row, out);
-  renderTrace(trace, events);
-  if (["queued", "running", "cancelling"].includes(row.status)) {
-    stream = new EventSource(
-      scope + "/studio/api/runs/" + id + "/stream?after=" + (events.at(-1)?.seq || 0),
-    );
-    stream.addEventListener("trace", (e) => {
-      if (epoch === token) {
-        const event = JSON.parse(e.data);
-        if (event.action === "run.resumed" && row.status === "queued")
-          status.textContent = STATUS.running;
-        events.push(event);
-        renderTrace(trace, events);
-      }
-    });
-    stream.addEventListener("done", async () => {
-      if (epoch !== token) return;
-      stream.close();
-      row = await api("runs/" + id);
-      if (epoch !== token) return;
-      status.textContent = STATUS[row.status];
-      reg();
-      renderOutcome(row, out);
-    });
+  const wasActive = ["queued", "running", "cancelling"].includes(row.status);
+  if (row.status === "queued" && events.length) {
+    row = await api("runs/" + id);
+    if (epoch !== token) return;
   }
+  const status = badge(""), progress = E("p", "progress");
+  progress.setAttribute("role", "status");
+  const out = box(""), controls = box("result-actions"), trace = box("trace");
+  const process = E("details", "process-details");
+  const version = row.request.head ? " · 代码版本 " + row.request.head : "";
+  process.append(E("summary", "", "查看执行过程"), P("分支 " + (row.request.branch || "未知") + version), trace);
+  const back = btn("← 返回工作台", () => go("research"), "textbtn back");
+  const method = { local: row.kind === "research" ? "本地检索" : "本地执行", openai: "OpenAI" }[row.request.backend];
+  const meta = box("run-meta", status, method ? E("span", "", method) : null);
+  view.append(back, E("h1", "run-question", row.request.question || KIND[row.kind] + "结果"),
+    meta, progress, out, process, controls);
+
+  function update() {
+    status.textContent = STATUS[row.status];
+    controls.replaceChildren();
+    const messages = { queued: "已收到任务，正在等待执行。", running: "任务正在执行。", cancelling: "已请求取消，正在等待当前步骤结束。",
+      interrupted: "服务中断了这次任务，可以恢复运行。", cancelled: "这次任务已取消，可以恢复运行。", failed: "任务失败，可以检查原因后恢复。" };
+    progress.textContent = messages[row.status] || "";
+    progress.hidden = !progress.textContent;
+    out.replaceChildren();
+    if (row.result) renderOutcome(row, out);
+    else if (row.error && row.status === "failed") out.append(E("p", "notice", row.error));
+    if (["failed", "cancelled", "interrupted"].includes(row.status))
+      controls.append(btn("恢复运行", async () => {
+        await api("runs/" + id + "/resume", {});
+        if (epoch === token) render();
+      }, "primary"));
+    if (["queued", "running"].includes(row.status))
+      controls.append(btn("取消任务", async () => {
+        await api("runs/" + id + "/cancel", {});
+        if (epoch === token) render();
+      }));
+    if (row.status === "completed") {
+      if (row.kind === "research") controls.append(btn("继续追问", () => go("research/" + id), "primary"));
+      const link = E("a", "link", "导出报告 ↓");
+      link.href = scope + "/studio/api/runs/" + id + "/export";
+      link.download = "";
+      controls.append(link);
+    }
+  }
+  function describe(event) {
+    if (row.status === "running" && event) {
+      const action = ACT[event.action];
+      if (action && !["run.completed", "run.failed", "run.cancelled"].includes(event.action))
+        progress.textContent = "进行中 · " + action;
+    }
+  }
+  update();
+  renderTrace(trace, events);
+  describe(events.at(-1));
+  if (!wasActive) return;
+
+  const channel = new EventSource(scope + "/studio/api/runs/" + id + "/stream?after=" + (events.at(-1)?.seq || 0));
+  stream = channel;
+  channel.addEventListener("trace", e => {
+    if (epoch !== token) return;
+    const event = JSON.parse(e.data);
+    if (row.status === "queued" && !["run.completed", "run.failed", "run.cancelled"].includes(event.action)) {
+      row.status = "running";
+      update();
+    }
+    renderTrace(trace, [event]);
+    describe(event);
+  });
+  channel.addEventListener("done", async () => {
+    channel.close();
+    if (epoch !== token) return;
+    try {
+      row = await api("runs/" + id);
+      if (epoch === token) update();
+    } catch (err) {
+      if (epoch === token) fail(err);
+    }
+  });
 }
 async function knowledge(token) {
   const tabs = box("tabs"),
@@ -1593,27 +1506,14 @@ async function render() {
     home = data;
     if (!home.configured && preferred === "openai") preferred = "local";
     $("reponame").textContent = home.repo;
-    $("backendStatus").textContent = home.configured
-      ? home.model + " / " + home.effort
-      : "本地策略 · 未配置模型";
+    $("moreNav").open = false;
     const [page, id] = (location.hash.slice(1) || "research").split("/");
-    const nav = page === "run" ? "research" : page;
-    $("breadcrumb").textContent =
-      page === "run" ? "运行详情" : NAV[nav]?.[1] || "研究台";
-    $("nav").replaceChildren(
-      ...Object.entries(NAV).map(([key, [symbol, name]]) => {
-        const b = btn(
-          "",
-          () => {
-            if (key === "research") parentRun = null;
-            go(key);
-          },
-          "navbtn" + (nav === key ? " active" : ""),
-        );
-        b.append(E("i", "", symbol), name);
-        return b;
-      }),
-    );
+    const nav = page === "run" ? "recent" : page;
+    for (const link of $("nav").querySelectorAll("a")) {
+      if (link.hash === "#" + nav) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    }
+    view.className = ["research", "run", "recent"].includes(page) ? "reading-page" : "";
     if (page === "run") await runView(id, token);
     else if (page === "repositories") await repositories(token);
     else if (page === "knowledge") await knowledge(token);
@@ -1622,10 +1522,20 @@ async function render() {
     else if (page === "town") await town(token);
     else if (page === "labs") labs();
     else if (page === "protocol") protocol();
-    else research();
+    else if (page === "recent") view.append(heading("最近任务", "打开这个项目中保存的任务、结果和原文。"), recentTable(home.runs));
+    else research(page === "research" ? id : undefined);
   } catch (err) {
     if (epoch === token) fail(err);
   }
 }
+document.addEventListener("click", event => {
+  if (!$("moreNav").contains(event.target) || event.target.closest("#moreNav a")) $("moreNav").open = false;
+});
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && $("moreNav").open) {
+    $("moreNav").open = false;
+    $("moreNav").querySelector("summary").focus();
+  }
+});
 window.addEventListener("hashchange", render);
 render();

@@ -14,6 +14,13 @@ export async function replayBrowser({
         id +
         "]').getAttribute('aria-pressed')==='true'",
     );
+    assert.equal(await evaluate("document.querySelector('#process').open"), false);
+    const selected = await evaluate(`fetch('replays.json').then(r => r.json()).then(rows => rows.find(r => r.id === ${JSON.stringify(id)}))`);
+    assert.equal(await evaluate("document.querySelector('#answer').innerText"), selected.summary);
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('#links a')].map(a => a.href)"), selected.links.map(([, url]) => url));
+    await click("#raw summary");
+    assert.equal(await evaluate("document.querySelector('#outcome').innerText"), selected.outcome);
+    await click("#process > summary");
     await click("#next");
     await waitPage("document.querySelector('#step').value==='1'");
     await click("#play");

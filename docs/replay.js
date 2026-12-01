@@ -31,6 +31,7 @@ function draw() {
     w = c.clientWidth,
     h = c.clientHeight,
     d = devicePixelRatio || 1;
+  if (!w || !h) return;
   c.width = w * d;
   c.height = h * d;
   const g = c.getContext("2d");
@@ -77,7 +78,9 @@ function pick(id) {
   record = rows.find((r) => r.id === id) || rows[0];
   if (!record) return;
   el("kind").textContent = record.kind;
-  el("title").textContent = record.title;
+  el("process").open = false;
+  el("raw").open = false;
+  el("answer").textContent = record.summary;
   el("chart").setAttribute(
     "aria-label",
     record.success
@@ -150,6 +153,10 @@ el("play").onclick = () => {
   }, 900);
 };
 window.addEventListener("hashchange", () => pick(location.hash.slice(1)));
+el("process").ontoggle = () => {
+  if (el("process").open) draw();
+  else stop();
+};
 window.addEventListener("resize", draw);
 (async () => {
   const response = await fetch("replays.json");
@@ -162,12 +169,11 @@ window.addEventListener("resize", draw);
       b.dataset.id = r.id;
       b.onclick = () => {
         location.hash = r.id;
-        pick(r.id);
       };
       return b;
     }),
   );
   pick(location.hash.slice(1));
 })().catch((e) => {
-  el("title").textContent = e.message;
+  el("question").textContent = e.message;
 });

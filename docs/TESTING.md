@@ -46,13 +46,13 @@ node tests/browser.mjs --replay
 
 | 入口 | 启动方式与覆盖 |
 | --- | --- |
-| `--studio` | 启动临时 Studio；研究与 SSE、工作流、资料导入、离线旅行 MCP、小镇、评测、CPU 训练与权重预测、协议页和移动宽度 |
+| `--studio` | 启动临时 Studio；提问、按编号展开保存的原文、导出、刷新后追问、历史重开、任务 SSE、工作流、资料导入、离线旅行 MCP、小镇、评测、CPU 训练与权重预测、协议页和移动宽度 |
 | `--repositories` | 启动合成 Git smart HTTP 与 Studio；添加两个认证仓库、分支拉取、单选切换、在途 SSE 隔离、导出与 Git 链接、返回历史及 390px 宽度 |
 | 无参数 | 启动合成 Git 演示；证据选择、导出、暂停／单步／继续、歧义确认、历史、移动宽度及 JS 异常 |
-| `--replay` | 用 `python3 -m http.server` 提供 `docs/`；验证三份静态回放、逐步播放和移动宽度 |
+| `--replay` | 用 `python3 -m http.server` 提供 `docs/`；核对三份记录的摘要、出处和完整结果，展开过程后逐步播放，并检查移动宽度 |
 | `--replay URL` | 对指定的已部署静态页面运行同一套回放检查 |
 
-运行详情先呈现 SSE 轨迹，再读回任务产物更新按钮。跨仓库导出用例等到下载链接实际出现，再核对其仓库前缀与任务 ID。
+任务运行中可展开 SSE 轨迹，结束后详情页读回已保存产物并显示导出操作。跨仓库导出用例等到下载链接实际出现，再核对其仓库前缀与任务 ID。
 
 `PYTHON` 只覆盖 Git／Studio 子进程解释器，回放本地服务器仍从 PATH 调用 `python3`。Studio 默认使用 `.venv/bin/python`，Git 演示默认使用 `python3`。Chrome 和应用均使用临时目录，脚本退出时清理；选择 headless Linux Chrome 时还需满足该机器的 Chrome 运行条件。
 

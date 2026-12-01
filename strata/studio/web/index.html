@@ -5,37 +5,32 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Strata Studio · 智能体工作室</title>
     <link rel="stylesheet" href="/studio.css" />
-    <script src="/studio.js" defer></script>
+    <script type="module" src="/studio.js"></script>
   </head>
   <body>
-    <div class="layout">
-      <aside class="rail">
-        <a class="brand" id="studioHome" href="/"
-          ><i class="brandmark" aria-hidden="true"><b></b><b></b><b></b></i
-          ><span>Strata <em>Studio</em></span></a
-        >
-        <div class="rail-body">
-          <div class="navlabel">工作空间</div>
-          <nav id="nav" aria-label="主导航"></nav>
-        </div>
-        <div class="rail-foot">
-          <span class="light"></span>本地工作区<a id="gitWorkbench" href="/git">Git 调查台 ↗</a>
-        </div>
-      </aside>
-      <div class="main">
-        <header class="bar">
-          <div>
-            <span class="bar-dot"></span><b id="reponame">工作区</b><i>/</i
-            ><span id="breadcrumb">研究台</span>
-          </div>
-          <span id="backendStatus" class="topstatus"></span>
-        </header>
-        <main id="main">
-          <div id="error" role="alert" hidden></div>
-          <div id="view" aria-live="polite"></div>
-        </main>
+    <header class="workbar">
+      <div class="bar-inner">
+        <a class="brand" id="studioHome" href="/" aria-label="Strata 工作台"><i class="brandmark" aria-hidden="true"><b></b><b></b><b></b></i>Strata</a>
+        <nav id="nav" aria-label="主导航">
+          <a href="#research">工作台</a><a href="#recent">最近任务</a><a href="#knowledge">项目资料</a>
+          <details id="moreNav">
+            <summary>更多工具</summary>
+            <div class="nav-panel">
+              <strong>项目管理</strong>
+              <a href="#repositories">仓库管理</a><a id="gitWorkbench" href="/git">Git 版本调查</a>
+              <strong>实验与集成</strong>
+              <a href="#workflow">工作流</a><a href="#travel">旅行规划</a><a href="#town">赛博小镇</a>
+              <a href="#labs">训练与评测</a><a href="#protocol">协议中心</a>
+            </div>
+          </details>
+        </nav>
+        <a class="project-name" href="#repositories" title="查看或切换仓库"><span aria-hidden="true">▱</span> <b id="reponame">当前项目</b></a>
       </div>
-    </div>
+    </header>
+    <main id="main">
+      <div id="error" role="alert" hidden></div>
+      <div id="view"></div>
+    </main>
     <dialog id="details">
       <div class="dialoghead">
         <h2 id="detailTitle">详情</h2>

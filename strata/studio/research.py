@@ -5,8 +5,9 @@ import json
 import re
 import threading
 
+from .excerpts import asks_recent_commits, local_answer
 from .knowledge import context_pack
-from .model import ANSWER, PLAN, REVIEW
+from .model import ANSWER, EFFORT, MODEL, PLAN, REVIEW
 from .modes import MODES
 from .workflow import order
 
@@ -22,13 +23,17 @@ class Research:
     def __init__(self, service, rid, request):
         self.service, self.rid, self.request = service, rid, request
         self.db, self.tools, self.model = service.db, service.tools, service.model
+        self.selection = request.get("selection")
+        if self.selection:
+            self.model = service.providers.client(self.selection)
         self.question = request["question"]
         self.scope = request["scope"]
-        self.live = request["backend"] == "openai"
+        self.live = request["backend"] in ("openai", "provider")
         self.lock = threading.RLock()
         self.sources = {}
         self.receipts = []
         self.memories = self.db.memories(self.scope)
+        self.used_models = set()
         self.total_usage = {"input": 0, "output": 0}
 
     def check(self):
@@ -58,11 +63,11 @@ class Research:
         self.trace(
             role,
             "model.request",
-            {"purpose": rule[:120], "model": "gpt-6.1-terra", "effort": "high"},
+            {"purpose": rule[:120], **(self.selection or {"model": MODEL, "effort": EFFORT})},
         )
         output, calls, meta = self.cached(
             role,
-            [rule, data, schema, tools, transcript],
+            [rule, data, schema, tools, transcript] + ([self.selection] if self.selection else []),
             lambda: self.model.request(
                 SYSTEM + "\n" + rule,
                 data,
@@ -73,6 +78,8 @@ class Research:
         )
         history = meta.pop("_transcript", [])
         with self.lock:
+            if self.selection and meta.get("model"):
+                self.used_models.add(meta["model"])
             for k in self.total_usage:
                 self.total_usage[k] += meta[k]
         self.trace(role, "model.result", meta)
@@ -217,7 +224,8 @@ class Research:
                 },
             )
         pack = context_pack(
-            self.question, interleaved, memories, self.request["budget"]
+            self.question, interleaved, memories, self.request["budget"],
+            latest_git=not self.live and asks_recent_commits(self.question),
         )
         self.trace(
             "上下文",
@@ -269,15 +277,7 @@ class Research:
                     schema=ANSWER,
                 )
         else:
-            docs = pack["sources"][:4]
-            out = {
-                "answer": "\n\n".join(
-                    f"{d['title']} [{d['id']}]\n{d['body'][:270]}" for d in docs
-                )
-                or "没有可用的来源。",
-                "citations": [d["id"] for d in docs],
-                "limitations": ["本地摘录模式按检索排序展示原文。"],
-            }
+            out = local_answer(self.question, pack["sources"], self.sources)
             if critique:
                 out["limitations"].append(critique["feedback"])
         self.trace(
@@ -381,6 +381,8 @@ class Research:
         draft = MODES[mode].run(self)
         draft["sources"] = [self.sources[i] for i in dict.fromkeys(draft["citations"])]
         draft["usage"] = self.total_usage
+        if self.selection:
+            draft["models"] = sorted(self.used_models)
         self.cached(
             "episode",
             draft["answer"],

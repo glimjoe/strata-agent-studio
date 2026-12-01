@@ -23,7 +23,8 @@ TRAINING_LOCK = threading.Lock()
 
 
 class Service:
-    def __init__(self, state, repo, key_file=None, model=None, *, binding=None):
+    def __init__(self, state, repo, key_file=None, model=None, *, binding=None, providers=None):
+        self.providers = providers
         self.binding = binding or LocalWorkspace(state, repo)
         self.directory = self.binding.directory
         self.directory.mkdir(parents=True, exist_ok=True)
@@ -79,8 +80,14 @@ class Service:
         kind = req.get("kind", "research")
         if kind not in ("research", "travel", "eval", "training"):
             raise ValueError("未知任务类型")
-        backend = req.get("backend", "openai")
-        if backend not in ("openai", "local"):
+        chosen = None
+        backend = req.get("backend", "provider" if "connection_id" in req else "openai")
+        if backend == "provider" or "connection_id" in req:
+            if backend != "provider" or kind != "research" or not self.providers:
+                raise ValueError("模型连接只适用于在线研究")
+            chosen = self.providers.select(req.get("connection_id"), req.get("model"), req.get("effort"),
+                                           req.get("connection_version"))
+        if backend not in ("openai", "local", "provider"):
             raise ValueError("未知执行后端")
         if backend == "openai" and kind != "training" and not self.model.key:
             raise ValueError("模型未配置，可选择本地策略")
@@ -120,6 +127,8 @@ class Service:
             live_data=req.get("live_data") is True,
             scope="workspace",
         )
+        if chosen:
+            safe["selection"] = chosen
         if "parent" in safe:
             old = self.db.run(safe["parent"])
             if old["status"] != "completed":

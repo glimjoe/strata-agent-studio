@@ -14,7 +14,8 @@ def credential_directory():
 
 
 class Credentials:
-    def __init__(self, directory, protected):
+    def __init__(self, directory, protected, *, key_name="repository-pat.key"):
+        self.key_name = key_name
         self.directory = Path(directory)
         self.protected = protected
 
@@ -36,7 +37,7 @@ class Credentials:
             os.close(directory)
 
     def _open_key(self, directory, create):
-        name = "repository-pat.key"
+        name = self.key_name
         flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
         try:
             return os.open(name, flags, dir_fd=directory)
@@ -78,4 +79,4 @@ class Credentials:
         try:
             return self._cipher(False).decrypt(token).decode()
         except (OSError, ValueError, InvalidToken):
-            raise ValueError("无法读取已保存的 PAT，请重新录入") from None
+            raise ValueError("无法读取已保存的凭据，请重新录入") from None

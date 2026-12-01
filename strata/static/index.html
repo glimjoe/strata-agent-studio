@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light"><title>Strata 层迹 · 版本调查台</title>
-<link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script>
+<link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script><script src="/compare.js" defer></script>
 </head>
 <body>
 <header class="mast"><div class="shell topline">
@@ -11,7 +11,7 @@
   <div class="tools"><span class="local"><b></b>本地工作台</span><button id="history" class="quiet">调查记录</button></div>
 </div></header>
 <main class="shell">
-  <div class="heading"><div><div class="crumb">工作区 <span>/</span> <strong id="repoName">…</strong></div><h1>版本调查台</h1></div><button class="primary" id="newRun"><span aria-hidden="true">＋</span> 新建调查</button></div>
+  <div class="heading"><div><div class="crumb">工作区 <span>/</span> <strong id="repoName">…</strong></div><h1>版本调查台</h1></div><div class="work-actions"><button class="outline" id="openCompare">两版本对比</button><button class="primary" id="newRun"><span aria-hidden="true">＋</span> 新建调查</button></div></div>
   <div id="error" class="error" role="alert" hidden></div>
   <section id="empty" class="empty" hidden><h2>追踪第一处变化</h2><p>输入仓库中的 JSON 字段或一段文本，查看它在提交历史中的变化。</p><button class="primary" id="emptyStart">开始调查</button></section>
   <article id="session" hidden>
@@ -36,6 +36,21 @@
   <div id="samples"></div><details><summary>指定观察目标与历史窗口</summary><label for="spec">目标（可选）</label><input id="spec" placeholder="config/cache.json#/cache/cold_ttl_seconds"><p class="hint">JSON 标量用 路径#/指针，逐行文本用 路径::文本。</p><label for="window">最近的第一父链提交数</label><input type="number" id="window" min="1" max="128" value="64" required></details>
   <div class="dialog-actions"><button class="quiet close" type="button">取消</button><button class="primary" type="submit">开始调查 →</button></div>
 </form></dialog>
+<dialog id="compare" aria-labelledby="compareTitle">
+  <div class="dialog-head"><h2 id="compareTitle">两版本对比</h2><button type="button" class="close" aria-label="关闭">×</button></div>
+  <form id="compareForm">
+    <div class="compare-grid">
+      <label>基准版本 A<input id="compareBase" list="commitChoices" required placeholder="选择或粘贴提交号"></label>
+      <label>对照版本 B<input id="compareHead" list="commitChoices" required placeholder="选择或粘贴提交号"></label>
+    </div>
+    <datalist id="commitChoices"></datalist>
+    <label>仓库内的文件路径<input id="comparePath" required maxlength="512" placeholder="config/cache.json"></label>
+    <label>JSON 字段（可选）<input id="comparePointer" maxlength="512" placeholder="/cache/cold_ttl_seconds"></label>
+    <div class="dialog-actions"><button type="submit" class="primary">查看两端证据</button></div>
+  </form>
+  <p id="compareMessage" role="status"></p>
+  <div id="compareResult"></div>
+</dialog>
 <dialog id="archive"><div class="dialog-head"><h2>最近调查</h2><button class="close" aria-label="关闭">×</button></div><div id="archiveList"></div></dialog>
 <noscript>此工作台需要启用 JavaScript。也可使用 python3 strata.py ask 运行命令行调查。</noscript>
 </body></html>

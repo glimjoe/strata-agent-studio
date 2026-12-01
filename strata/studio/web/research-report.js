@@ -41,7 +41,7 @@ function citation(ref) {
   button.onclick = () => {
     ref.item.open = true;
     ref.summary.focus({ preventScroll: true });
-    ref.item.scrollIntoView({ block: "nearest" });
+    (ref.mark || ref.item).scrollIntoView({ block: "nearest" });
   };
   return button;
 }
@@ -55,6 +55,7 @@ export function researchReport(row, workspace, scope) {
   const body = element("div", "result");
   const evidence = element("div", "evidence-list");
   const references = new Map();
+  const related = element("p", "answer-limits", "仅找到相关资料，缺少直接依据。");
   for (const [index, source] of sources.entries()) {
     const number = index + 1;
     const item = element("details", "evidence");
@@ -64,19 +65,34 @@ export function researchReport(row, workspace, scope) {
     title.append(element("strong", "", source.title), element("small", "", location.label));
     summary.append(element("span", "ref-number", number), title, element("span", "expand-source"));
     const quote = element("div", "original");
-    quote.append(element("blockquote", "", source.body));
+    const original = element("blockquote", "", source.body);
+    const saved = local && result.excerpts?.[source.id];
+    let mark;
+    if (saved && Number.isInteger(saved.start) && saved.start >= 0 && saved.text) {
+      const chars = Array.from(source.body);
+      const end = saved.start + Array.from(saved.text).length;
+      if (chars.slice(saved.start, end).join("") === saved.text) {
+        mark = element("mark", "", saved.text);
+        original.replaceChildren(chars.slice(0, saved.start).join(""), mark, chars.slice(end).join(""));
+      }
+    }
+    quote.append(original);
     if (location.href) quote.append(originalLink(location.href));
     item.append(summary, quote);
     evidence.append(item);
-    const ref = { number, item, summary };
+    const ref = { number, item, summary, mark };
     references.set(source.id, ref);
     if (local) {
+      if (result.excerpts && !saved) {
+        related.append(" ", citation(ref));
+        continue;
+      }
       const lines = source.body.trimStart().split("\n");
       const heading = /^#{1,6}\s+(.+)$/.exec(lines[0]);
       const excerpt = element("section", "local-excerpt");
-      const title = element("h3", "", heading ? heading[1] : source.title);
+      const title = element("h3", "", !saved && heading ? heading[1] : source.title);
       title.append(" ", citation(ref));
-      excerpt.append(title, element("p", "", (heading ? lines.slice(1) : lines).join("\n").trim()));
+      excerpt.append(title, element("p", saved ? "matched" : "", saved?.text || (heading ? lines.slice(1) : lines).join("\n").trim()));
       answer.append(excerpt);
     }
   }
@@ -86,6 +102,7 @@ export function researchReport(row, workspace, scope) {
     body.append(citation(ref));
   }
   if (local && sources.length) {
+    if (related.childElementCount) answer.append(related);
     const full = element("details", "full-excerpt");
     full.append(element("summary", "", "查看保存的完整摘录"), body);
     answer.append(full);

@@ -50,6 +50,8 @@ LangGraph 与 AutoGen 在主解释器中调用真实 SDK；AgentScope 与 CAMEL 
 
 额外成本是工具调用需要做 schema 校验，任务收尾短暂占用 SQLite 写锁。
 
+研究还支持按任务固定连接、协议、模型与思考等级，模型检查点沿用原任务的选择。旧的 local 和 openai 入口继续可用。[模型服务接入决定](2026-12-01-model-provider-connections.md)
+
 ## Verification
 
 `test_studio.py` 现有用例覆盖六个本地模式、图类型与环、无效引用、研究恢复、并发恢复与训练锁前取消。`test_research_extras.py` 的四框架用例检查完成、来源与框架事件，缺少依赖时会跳过。

@@ -12,6 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 from . import protocols
 from .model import MODEL, EFFORT
 from .knowledge import np
+from .providers import PRESETS, endpoints
 from .modes import MODES
 from .workflow import DEFAULT, KINDS, order
 
@@ -21,6 +22,9 @@ STATIC = {
     "/studio": ("index.html", "text/html"),
     "/studio.css": ("studio.css", "text/css"),
     "/studio.js": ("studio.js", "text/javascript"),
+    "/model-picker.js": ("model-picker.js", "text/javascript"),
+    "/model-settings.js": ("model-settings.js", "text/javascript"),
+    "/library-inventory.js": ("library-inventory.js", "text/javascript"),
     "/research-report.js": ("research-report.js", "text/javascript"),
 }
 TERMINAL = {"failed", "completed", "interrupted", "cancelled"}
@@ -28,6 +32,23 @@ MCP_PROBE_TIMEOUT_SECONDS = 20
 
 
 def catalog(h, workspaces, path, post, data):
+    if path == "/studio/api/model-services" and not post:
+        h.reply(200, {"presets": PRESETS, "connections": workspaces.providers.list()})
+        return True
+    if post and path.startswith("/studio/api/model-services/"):
+        action = path.removeprefix("/studio/api/model-services/")
+        if action == "endpoints":
+            result = endpoints(data)
+        elif action == "discover":
+            result = workspaces.providers.discover(data)
+        elif action == "save":
+            result = workspaces.providers.save(data)
+        elif action == "refresh":
+            result = workspaces.providers.refresh(data.get("id"), data.get("version"))
+        else:
+            raise KeyError()
+        h.reply(200, result)
+        return True
     if path == "/studio/api/repositories":
         if post:
             h.reply(201, workspaces.add(
@@ -215,6 +236,7 @@ def handle(h, service, path, post, data, *, scope=""):
             "model": MODEL,
             "effort": EFFORT,
             "configured": bool(service.model.key),
+            "model_services": service.providers.menu() if service.providers else [],
             "retrieval": "BM25 + LSA / RRF" if np is not None else "BM25",
             "runs": db.list_runs(),
             "memory_count": len(db.memories("workspace")),
@@ -253,13 +275,22 @@ def handle(h, service, path, post, data, *, scope=""):
                 "- [" + r["id"] + "] " + r["title"] + " · " + r["source"]
                 for r in value.get("sources", [])
             )
+            selection = row["request"].get("selection")
+            model_line = ""
+            if selection:
+                model_line = (f"\n- 模型服务 {selection['name']} · {selection['protocol']} · {selection['model']}"
+                              f" · {selection['effort'] or '服务默认'}")
+                if value.get("models"):
+                    model_line += "\n- 实际模型 " + "、".join(value["models"])
+                if usage := value.get("usage"):
+                    model_line += f"\n- 用量 输入 {usage['input']} / 输出 {usage['output']} tokens"
             h.reply(
                 200,
                 "# "
                 + row["request"]["question"]
                 + "\n\n"
                 + "- 分支 " + (row["request"].get("branch") or "未知")
-                + "\n- 固定 HEAD " + row["request"]["head"]
+                + "\n- 固定 HEAD " + row["request"]["head"] + model_line
                 + "\n\n"
                 + body
                 + "\n\n"
@@ -289,10 +320,10 @@ def handle(h, service, path, post, data, *, scope=""):
             result = service.kb.search(arg("q"), 8, head=snapshot.head)
     elif route == "documents" and not post:
         with service.indexed() as snapshot:
-            result = [
-                {k: d[k] for k in ("id", "title", "source", "origin")}
-                for d in service.kb.docs(snapshot.head)
-            ]
+            result = service.kb.docs(snapshot.head, metadata_only=True)
+            if arg("inventory") == "1":
+                result = {"repo": service.binding.name, "branch": snapshot.branch,
+                          "index": db.get("workspace", "index"), "documents": result}
     elif route == "documents" and post:
         result = service.kb.upload(data.get("title"), data.get("body"))
     elif route == "reindex" and post:

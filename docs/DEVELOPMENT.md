@@ -11,6 +11,7 @@
 | 选择测试入口、判断跳过用例与 CI 覆盖 | [测试指南](TESTING.md) |
 | 找到模块、状态机、数据表和改动影响 | [开发架构](ARCHITECTURE.md) |
 | 记录工程取舍、查阅旧决定和校验笔记 | [决策笔记约定](../.agents/notes/AGENTS.md) |
+| 复核工作台五项改进与验收场景 | [项目调查工作台改进方案](WORKBENCH_ROADMAP.md) |
 | 调用工作台 HTTP、MCP、A2A，定位协议问题 | [本机接口手册](INTERFACES.md) |
 | 带走进行中的调查、历史、资料、训练权重 | [工作区迁移与恢复](MIGRATION.md) |
 | 对照已有业务结果、查看演示与已知边界 | [验收记录](ACCEPTANCE.md)、[课程对照](CURRICULUM.md)、[Git 调查指南](GIT_AGENT.md)、[面试演示稿](../INTERVIEW.md) |
@@ -120,6 +121,7 @@ git switch -c feature/my-change
 .venv/bin/python -m unittest discover -s tests -v
 .venv/bin/python strata.py eval
 node tests/browser.mjs --studio
+node tests/browser.mjs --providers
 node tests/browser.mjs
 node tests/browser.mjs --replay
 ```
@@ -131,6 +133,7 @@ node tests/browser.mjs --replay
 | Git 解析、查证、并发 | `.venv/bin/python -m unittest discover -s tests -p 'test_agent.py' -v`；再运行 CLI 的 `eval`，四个已知历史案例通过 |
 | 研究循环、存储或工作流 | 运行 `test_studio.py` 和 `test_research_extras.py`（同上替换文件名）；从浏览器提交任务，打开事件和原始引文 |
 | 框架或模型 | 查看 unittest 的 `skipped` 数。两个隔离环境和主依赖齐备时，四个真实 SDK 的用例都应显示 `ok`；在线模型另做一次显式验收 |
+| 模型服务与工作台选模 | 运行 `test_model_providers.py` 和 `node tests/browser.mjs --providers`，从模型目录、工具回传到手机追问和报告导出，使用临时状态和本机模拟服务 |
 | 页面、图编辑器、训练面板 | `node tests/browser.mjs --studio`，覆盖七个页面、训练检查点预测、注意力数值与手机宽度 |
 | 协议、公开回放 | 运行[接口手册](INTERFACES.md)中的 MCP/A2A 验收；`node tests/browser.mjs --replay` 验证三份静态样例 |
 | 研究新能力 | 为输入、可观察输出和失败路径补一项针对性测试。Git 分支提交后再用本仓库的 HEAD 查证效果 |

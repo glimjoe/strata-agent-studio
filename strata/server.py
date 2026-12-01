@@ -9,11 +9,13 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from . import engine
+from .compare import compare
 from .demo import QUESTIONS
 from .report import markdown, present
 
 STATIC = Path(__file__).with_name("static")
 ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
+          "/compare.js": ("compare.js", "text/javascript"),
           "/style.css": ("style.css", "text/css")}
 
 
@@ -90,6 +92,16 @@ def serve(store, repo, *, port, model, demo, launch=False, studio=None, workspac
                     return self.reply(200, result | {"path": str(git_repo.path),
                         "demo": demo, "model": model, "questions": QUESTIONS if demo else [],
                         "recent": git_store.recent(git_repo.path)})
+                if not mutating and path == "/api/compare/commits":
+                    if active:
+                        with active.binding.capture() as snapshot:
+                            commits, _ = git_repo.history(snapshot.head, 64)
+                    else:
+                        commits, _ = git_repo.history(git_repo.head(), 64)
+                    return self.reply(200, list(reversed(commits)))
+                if mutating and path == "/api/compare":
+                    return self.reply(200, compare(git_repo, data.get("base"), data.get("head"),
+                                                   data.get("path"), data.get("pointer", "")))
                 if mutating and path == "/api/runs":
                     options = {"target": data.get("target"), "model": model, "window": data.get("window", 64)}
                     state = active.start_git(data.get("question"), **options) if active else engine.start(

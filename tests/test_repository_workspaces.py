@@ -227,6 +227,15 @@ time.sleep(30)
         self.assertNotIn("private alpha", json.dumps(self.request(port, wb + api + "/documents")))
         self.assertEqual(self.request(port, wb + api + "/memories"), [])
 
+        revisions = self.request(port, wa + "/api/compare/commits")
+        self.assertEqual(revisions[0]["sha"], a_overview["head"])
+        target = {"base": revisions[-1]["sha"], "head": revisions[0]["sha"],
+                  "path": "config.json", "pointer": "/value"}
+        compared = self.request(port, wa + "/api/compare", target)
+        self.assertEqual((compared["base"]["display"], compared["head"]["display"]), ("1", "2"))
+        unknown = self.request(port, wb + "/api/compare", target, status=400)
+        self.assertIn("版本 A", unknown["error"])
+
         svc = self.workspaces.resolve(a)
         started, release = threading.Event(), threading.Event()
         self.addCleanup(release.set)

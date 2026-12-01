@@ -73,16 +73,34 @@ export async function studioBrowser({
   assert.deepEqual(sequence, sequence.toSorted((a, b) => a - b));
   const exported = await evaluate("fetch(document.querySelector('[download]').href).then(r => r.text())");
   assert.ok(exported.includes(originalQuestion));
+  const excerpt = saved.result.excerpts[saved.result.sources[reference - 1].id];
+  assert.ok(excerpt?.text);
+  assert.equal(await evaluate("document.querySelector('.evidence[open] mark').textContent"), excerpt.text);
+  assert.ok(exported.includes(excerpt.text));
   await byText("继续追问");
   await waitPage("!!document.querySelector('#startResearch')");
   await send("Page.reload");
   await pageText("你的追问");
+  await pageText(originalQuestion);
   await evaluate("document.querySelector('#question').value='这些提交中改了哪些文档？'");
   await click("#startResearch");
   await pageText("找到的相关资料");
   const child = await evaluate("fetch('/studio/api/runs/' + location.hash.split('/')[1]).then(r => r.json())");
   assert.notEqual(child.id, originalId);
   assert.equal(child.request.parent, originalId);
+  await byText("继续追问");
+  await pageText("正在追问");
+  await evaluate("document.querySelector('#question').value='哪些证据可以复核？'");
+  await click("#startResearch");
+  await pageText("找到的相关资料");
+  await send("Page.reload");
+  await pageText("返回上一问");
+  await click(".parent-question a");
+  await waitPage("location.hash === '#run/" + child.id + "' && document.querySelector('.parent-question a')?.hash === '#run/" + originalId + "'");
+  await click(".parent-question a");
+  await pageText(originalQuestion);
+  await waitPage("location.hash === '#run/" + originalId + "' && !!document.querySelector('.citation')");
+  assert.equal(await evaluate("!!document.querySelector('.parent-question')"), false);
   await click('#nav a[href="#recent"]');
   await pageText("这些提交中改了哪些文档？");
   await evaluate("[...document.querySelectorAll('button.item')].find(b => b.querySelector('b').textContent === " + JSON.stringify(originalQuestion) + ").click()");
@@ -92,6 +110,7 @@ export async function studioBrowser({
   await click(".citation");
   assert.equal(await quote(), saved.result.sources[reference - 1].body);
   assert.equal(await evaluate("document.documentElement.scrollWidth"), 390);
+  assert.equal(await evaluate("document.querySelector('.evidence[open] mark').textContent"), excerpt.text);
   await click(".back");
   await waitPage("!!document.querySelector('#startResearch')");
   await click("#moreNav summary");
@@ -144,6 +163,19 @@ export async function studioBrowser({
     await evaluate("document.querySelector('#view').textContent.includes('Browser evidence')"),
     "A stale default search must not replace the latest query results",
   );
+  await byText("收录清单");
+  await pageText("按文件路径或资料标题筛选");
+  await evaluate("document.querySelector('.inventory input').value='Browser evidence';document.querySelector('.inventory input').dispatchEvent(new Event('input'))");
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('.inventory li')].map(e=>e.textContent)"), ["Browser evidence"]);
+
+  // Exercise the retained reader for reports written before excerpt positions existed.
+  assert.equal(await evaluate(`(async () => {
+    const {researchReport} = await import('/research-report.js');
+    const source = {id:'D111111111111111', title:'旧报告', body:'当次保存的全文', source:'note:QA'};
+    const old = researchReport({request:{backend:'local'}, result:{sources:[source],answer:source.body}}, {}, '');
+    return old.querySelector('.local-excerpt p').textContent === source.body
+      && old.querySelector('blockquote').textContent === source.body;
+  })()`), true);
   await nav("travel", "行程约束");
   const travelRunCount = () => evaluate(`(async () => {
     const overview = await (await fetch('/studio/api/overview')).json();

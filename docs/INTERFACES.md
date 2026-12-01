@@ -18,6 +18,26 @@
 
 新任务由服务写入仓库身份、分支与固定提交，不接受客户端用这些字段更换执行空间。旧任务没有记录分支时保持未知。完整配置与凭据边界见[仓库管理](REPOSITORIES.md)。
 
+## 模型服务与研究选模
+
+模型设置通过 Studio 根地址访问，同一状态目录下的仓库共用已保存的连接。研究提交仍走当前仓库路径。以下请求都返回 JSON。
+
+| 方法与路径 | 请求与结果 |
+| --- | --- |
+| GET `/studio/api/model-services` | 返回 `presets,connections`。连接有 `id,version,name,preset,protocol,models,enabled,checked_at,error` 以及公开地址。Key 只在设置时写入。 |
+| POST `/studio/api/model-services/endpoints` | 传 `preset,protocol`，可覆盖 `base_url,directory_path`。返回目录地址 `directory_url` 和生成地址 `url`，在本地解析。 |
+| POST `/studio/api/model-services/discover` | 在上述字段外传 `name,key`，编辑已有连接还传 `id,version`。同源可省略已有 Key。返回临时 `draft` 和 `models`。每个模型包含 `id,levels,default,unavailable`，草稿有效期 30 分钟。 |
+| POST `/studio/api/model-services/save` | 传 `draft,enabled` 保存已获取的配置；只改勾选可传 `id,version,enabled`。返回新连接版本。 |
+| POST `/studio/api/model-services/refresh` | 传 `id,version`。清单更新后保留仍可用的勾选。刷新失败返回错误，读回连接可见失败原因和上次成功清单。发生版本冲突时重新读取连接。 |
+
+`preset` 可选 `deepseek/openai/custom`，`protocol` 可选 `chat/responses/messages`。ChatGPT 预设拒绝 `messages`。例如从 overview 的 `model_services` 读到连接后，向本仓库 `POST /studio/api/runs` 提交：
+
+```json
+{"kind":"research","question":"最近一次提交修改了什么？","backend":"provider","connection_id":"填入连接 ID","connection_version":1,"model":"deepseek-flash","effort":"max"}
+```
+
+`connection_version` 可选，工作台发送当前版本以识别过期选择。省略等级时采用该模型的工作台默认值，没有默认值则省略上游参数。任务的 `request.selection` 固定了连接、生成地址、协议、模型与等级。完成后 `result.models` 汇总接口实际报告的模型 ID，`result.usage` 汇总模型步骤的输入与输出 token。具体地址和等级见[工作台模型服务](MODEL_PROVIDERS.md)。
+
 ## 一次可复跑的研究
 
 在同一终端执行。将 BASE 的端口改为实际值。任务初次提交返回 HTTP 202；流中的 `trace` 为逐步事件，`done` 会给出终态。
@@ -39,7 +59,7 @@ curl -fsS "$BASE/studio/api/runs/$RID/export"
 
 | 类型 | 请求示例要点 | 结果 |
 | --- | --- | --- |
-| research | `question` 必填；`mode` 可从 overview.modes 读取；`backend` 为 local 或 openai；`budget` 为 600–18000 字符。可选 `web:true` 开启论文检索，`parent` 传已完成任务 ID | 报告、引用、来源与运行用量。省略 backend 时任务入口默认 openai |
+| research | `question` 必填；`mode` 可从 overview.modes 读取；`backend` 为 local、openai 或 provider；`budget` 为 600–18000 字符。可选 `web:true` 开启论文检索，`parent` 传已完成任务 ID | 报告、引用、来源与运行用量。省略 backend 与 connection_id 时默认 openai |
 | workflow | `kind:"research",mode:"workflow",graph:{name,nodes,edges}`；可直接用 overview.default_graph | 经 DAG 类型校验后按拓扑顺序执行；节点事件记录输入和产物 |
 | travel | `kind:"travel",backend:"local",city:"成都",days:2,money:900`；可选 ISO 日期 `start`、`live_data:true`。`days` 为 1–5 的整数，`money` 为 1–100000 的整数 | 日程、预算估算、天气和住宿来源；实时数据与离线样例分开标识 |
 | training | `kind:"training",backend:"local",seed:17`；种子 0–99999 | 初始/SFT/GRPO 指标、留出集、权重文件名；完成后用 predict 读取 |
@@ -51,7 +71,7 @@ curl -fsS "$BASE/studio/api/runs/$RID/export"
 
 | 方法与路径 | 字段 / 用途 |
 | --- | --- |
-| GET `/overview` | repo、head、index、configured、model、可选模式 ID 列表 `modes`、这些 ID 对应的显示名称 `mode_labels`、最近任务、工具和默认图 |
+| GET `/overview` | repo、head、index、configured、model、已启用的连接及模型 `model_services`、可选模式 ID 列表 `modes`、这些 ID 对应的显示名称 `mode_labels`、最近任务、工具和默认图 |
 | POST `/runs`；GET `/runs/{id}` | 创建和读取任务；状态在 `status`，失败说明在 `error` |
 | GET `/runs/{id}/events`、`/stream`、`/export` | 分别为 JSON 事件、SSE 与 Markdown 下载；后两项也使用完整的 `/runs/{id}/…` 路径 |
 | POST `/runs/{id}/cancel`、`/runs/{id}/resume` | 传 `{}`；恢复 failed、interrupted 或 cancelled 的原任务 |
@@ -65,7 +85,14 @@ curl -fsS "$BASE/studio/api/runs/$RID/export"
 
 恢复尝试启动时，事件流追加 `run.resumed`。事件的 `data.kind` 是原任务类型。研究的 `data.replay` 为 `matching_checkpoints`，实际命中的步骤另发 `checkpoint.replay`。训练、旅行和评测的 `data.replay` 为 `from_start`。只被受理或在排队中取消的恢复尝试没有这条开始事件。
 
+新本地研究结果可包含 `excerpts`，以来源 ID 为键，每项的 `text` 是原句，`start` 是其在对应 `sources[].body` 中的 Unicode 码点偏移（从零开始）。缺少该键的旧报告继续使用保存的来源正文。离线回答最近提交问题时，优先保留时间顺序位于末尾的记录，可直接引用提交标题。
+
+`GET /studio/api/documents?inventory=1` 在同一次工作区快照中返回 `repo,branch,index,documents`。索引元数据含 `sha,paths,files,chunks`；未带该参数的清单仍为逐切片元数据数组。旧索引在下次访问时重建。
+
 Git 调查另用 `/git` 与 `/api/…`。它的会话 ID、乐观版本号和 `complete` 状态属于 Git 引擎，Studio 使用 `completed`。通过 CLI 打开 Studio 内的 Git 调查时，两者须指向同一个 Studio 子目录。[Git 调查指南](GIT_AGENT.md) · [路径与数据布局](MIGRATION.md)
+
+Git 调查台用 `GET /api/compare/commits` 列出当前第一父链最近 64 个提交，从新到旧；`POST /api/compare` 接受 `base,head,path` 和可选的 `pointer`。两端提交号在该仓库内解析，缩写至少四位。返回 `status`（`same`、`changed` 或 `unknown`）以及 `base,head` 各自的完整 SHA、类型、展示文字和可读原文。纯文本变化另带 `diff,truncated`。受管仓库使用相同的 `/w/<仓库ID>` 前缀。
+
 
 工作线程的 `run.completed`、`run.failed` 或 `run.cancelled` 与该次收尾的状态和产物一起提交。已收到完成事件时再取消，读回仍为已完成。已受理的取消先于收尾提交时，该次收尾记录取消。恢复同一 ID 后，旧尝试的终态事件仍可查阅。
 

@@ -24,13 +24,13 @@ export async function repositoryBrowser({send, evaluate, waitPage, click, errors
     await clickButton(form, "添加仓库");
     await waitPage("!!" + repo(name));
     assert.equal(await evaluate("(" + form + ").querySelector('input[type=password]').value"), "");
-    await clickButton(repo(name), "读取分支");
+    await clickButton(repo(name), "选择分支");
     await waitPage("(" + repo(name) + ")?.querySelector('select')?.options.length === 2");
     await clickButton(repo(name), "拉取代码");
     await waitPage("(" + repo(name) + ")?.querySelector('[role=status]')?.textContent.includes('拉取完成')", 20000);
   };
   const switchRepo = async (name) => {
-    await evaluate("(" + repo(name) + ").querySelector('input[type=radio]').click()");
+    await evaluate("(" + repo(name) + ").querySelector('.repo-enter').click()");
     await waitPage("location.pathname.startsWith('/w/') && document.querySelector('#reponame')?.textContent === " + literal(name));
     await waitPage("!!document.querySelector('#startResearch')");
     return evaluate("location.pathname");
@@ -43,11 +43,21 @@ export async function repositoryBrowser({send, evaluate, waitPage, click, errors
   };
 
   await navigateCatalog();
-  assert.equal(await evaluate("(" + repo("bootstrap") + ").querySelector('input').checked"), true);
+  assert.equal(await evaluate("(" + repo("bootstrap") + ").querySelector('.repo-name').textContent.includes('当前仓库')"), true);
   assert.equal(await evaluate("document.querySelector('.repo-layout input[type=password]').parentElement.hidden"), true);
   await addRepo(repositoryUrls[0], "alpha-repo");
   await addRepo(repositoryUrls[1], "beta-repo");
   const alpha = await switchRepo("alpha-repo");
+  const checkInventory = async name => {
+    await evaluate("location.hash='knowledge'");
+    await waitPage("document.querySelector('#view').textContent.includes('收录清单')");
+    await clickButton(card("#view"), "收录清单");
+    await waitPage("document.querySelector('.inventory')?.textContent.includes(" + literal(name) + ")");
+    assert.equal(await evaluate("document.querySelector('.inventory li').textContent"), "config.json");
+    await evaluate("location.hash='research'");
+    await waitPage("!!document.querySelector('#startResearch')");
+  };
+  await checkInventory("alpha-repo");
   const oldRun = await submit("alpha Git 提交证据");
   const exportLink = await evaluate("document.querySelector('a[download]').getAttribute('href')");
   assert.equal(exportLink, alpha + "/api/runs/" + oldRun + "/export");
@@ -65,12 +75,23 @@ export async function repositoryBrowser({send, evaluate, waitPage, click, errors
   await waitPage("fetch(" + literal(alpha + "/api/runs/" + heldRun) + ").then(r=>r.json()).then(r=>r.status==='completed')");
   assert.equal(await evaluate("document.querySelector('#view').textContent.includes('alpha Git 提交证据')"), false);
   assert.equal(await evaluate("fetch(" + literal(beta + "/api/runs/" + oldRun + "/events") + ").then(r=>r.status)"), 404);
+  await checkInventory("beta-repo");
   const betaRun = await submit("beta Git 提交证据");
   assert.notEqual(betaRun, oldRun);
   await navigateCatalog();
   await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});
   await waitPage("document.documentElement.clientWidth===390");
   assert.equal(await evaluate("document.documentElement.scrollWidth"),390);
+  await clickButton(repo("alpha-repo"), "选择更新分支");
+  await waitPage("(" + repo("alpha-repo") + ")?.querySelector('select')?.options.length === 2");
+  await clickButton(repo("alpha-repo"), "替换 PAT");
+  await evaluate("document.querySelector('#details input').value='qa-expired-pat'");
+  await clickButton(card("#details"), "保存 PAT");
+  await waitPage("!document.querySelector('#details').open");
+  const published = await evaluate("(" + repo("alpha-repo") + ").querySelector('.repo-ref').textContent");
+  await clickButton(repo("alpha-repo"), "拉取并更新");
+  await waitPage("(" + repo("alpha-repo") + ")?.querySelector('[role=status]')?.textContent.includes('拉取失败')", 20000);
+  assert.equal(await evaluate("(" + repo("alpha-repo") + ").querySelector('.repo-ref').textContent"), published);
   await switchRepo("alpha-repo");
   await waitPage("document.querySelector('#view').textContent.includes('alpha Git 提交证据')");
   assert.equal(await evaluate("document.querySelector('#view').textContent.includes('beta Git 提交证据')"), false);

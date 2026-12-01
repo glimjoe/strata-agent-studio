@@ -14,6 +14,8 @@ Status: implemented
 
 本轮的 MCP 诊断测试笔记记录如何复验自然等待与故障注入，和本篇的运行时决定互补。[多代理流程](../process/2026-11-28-pstack-feedback-workflow.md) 记录此前推迟此项的原因。[WSL2 运行验收](../process/2026-11-28-wsl-runtime-and-verification.md) 记录环境和正常探测。活跃笔记没有同主题的截止与反馈决定。
 
+[本地协议基线](../architecture/2026-12-01-local-protocol-boundaries.md)补录 HTTP、MCP、A2A 与消费者边界；probe 的截止、清理和反馈理由继续由本篇维护。
+
 ## Alternatives considered
 
 - 浏览器请求设置取消时间可以尽早恢复页面操作。断连注入表明服务端仍在等待并保有 stdio 子进程，故由服务端请求路径执行截止和清理。

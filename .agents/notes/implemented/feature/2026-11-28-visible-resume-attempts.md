@@ -16,6 +16,8 @@ Status: implemented
 
 [轮次工作流](../process/2026-11-28-pstack-feedback-workflow.md) 记录体验和实现阶段的分工。[训练等待](../testing/2026-11-28-training-browser-wait.md) 记录测试的等待上限。两者各自保留。提出时检索三个活跃状态，未找到同主题的恢复事件决定。
 
+[研究执行基线](../architecture/2026-12-01-studio-research-runtime.md)补录共享执行器和检查点机制；本篇继续持有恢复开始事件的原决定与备选。
+
 ## Alternatives considered
 
 - 恢复接口受理就记录事件，可以立即观测请求。排在工作线程或训练锁后的任务可能在开始前就被取消，这个时点只能证明受理。

@@ -14,6 +14,8 @@ Status: implemented
 
 [训练等待](../testing/2026-11-28-training-browser-wait.md) 记录同一训练流程的浏览器测试等待上限，决定独立保留。提出时检索三个活跃状态，未找到同主题的逐题对照决定。
 
+[训练与评测基线](2026-12-01-training-and-evaluation.md)补录训练对象、留出集与各类评分范围；本篇继续持有三阶段展示与历史结果兼容规则。
+
 ## Alternatives considered
 
 - 为每个阶段提供整份逐题列表，便于浏览单阶段。跨阶段比较仍要手工定位同一题。

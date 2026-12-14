@@ -16,9 +16,9 @@
 | 10 · 通信协议 | MCP 官方 SDK 的 stdio 工具、资源和提示；A2A v0.3 JSON-RPC 任务；ANP 本地 JSON-LD 描述/登记/发现 | 协议中心走真实端点。ANP 使用发现子集，跨域 DID 身份、加密网络和支付不在此适配器内 |
 | 11 · Agentic RL | 小型自回归 Transformer 在两步工具环境上进行 SFT 和 GRPO；分组采样、组内优势、裁剪与参考策略 KL 约束 | 用相同种子复跑，检查留出集、每阶段指标、权重文件与从检查点预测的动作。Terra 的权重由 OpenAI 托管 |
 | 12 · 性能评估 | 固定本地任务、在线工具选择、三个公开 BFCL 样本、GAIA 格式本地评分、交换位置的 LLM 双盲评审 | 每例都有预期和实际结果。BFCL 使用项目参数匹配器；GAIA 不随项目分发受限题库 |
-| 13 · 智能旅行 | 景点、天气、住宿三类专长共用同一个 MCP 会话，规划器处理预算、路线与缺失报价 | 查看 MCP 协商、三个工具的参数与输出，切换实时来源和离线情景 |
+| 13 · 智能旅行 | 旧版演示已停用 | [公开回放](https://glimjoe.github.io/strata-agent-studio/)保留成都样例 |
 | 14 · 深度研究 | 多角色分题、并行检索、去重、审稿意见触发补查、报告与引文，Crossref 文献来源可选 | 比较规划任务、各研究员的交接信息、实际纳入的证据与最终 DOI |
-| 15 · 赛博小镇 | 浏览器二维场景、时钟与行动调度、持久居民状态、相遇、关系和有记忆的对话 | 跨页面刷新继续对话，核对召回的记录和好感度变化 |
+| 15 · 赛博小镇 | 旧版演示已停用 | [迁移说明](MIGRATION.md)说明历史数据保留范围 |
 | 16 · 毕业作品 | 本地工作台、GitHub 源码、自仓库调查、训练与评测、面试材料 | 克隆公开仓库，用命令行和浏览器重新验收 |
 
 ## 实现取舍
@@ -27,6 +27,6 @@
 
 训练实验测量的是在留出措辞组合上的工具路由和核验动作。实验不需要 GPU，也不代表在 GSM8K、GAIA 或任何官方排行榜取得相同成绩。训练后的 checkpoint 能在工作台加载并推断，数值可在不同 CPU 和 PyTorch 版本间波动。
 
-外部数据按需请求。学术工具读取 Crossref 题录及其提供的摘要；行程工具使用 Open-Meteo、Wikipedia 和 OpenStreetMap。目的地介绍、天气时间窗、缺失报价及资料来源均应在结果中检查。
+外部数据按需请求。学术工具读取 Crossref 题录及其提供的摘要。
 
 [OpenAI Responses 与工具调用](https://developers.openai.com/api/docs/guides/function-calling) · [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) · [A2A v0.3](https://a2a-protocol.org/v0.3.0/specification/) · [ANP 发现](https://agent-network-protocol.com/guide/) · [BFCL](https://gorilla.cs.berkeley.edu/blogs/8_berkeley_function_calling_leaderboard.html) · [GAIA 数据条件](https://huggingface.co/datasets/gaia-benchmark/GAIA)

@@ -6,7 +6,7 @@
 | --- | --- |
 | 安装、首次验收、日常迭代、发布 | 本页 |
 | 配置 GitHub/GitLab、拉取分支、切换仓库任务空间 | [仓库管理](REPOSITORIES.md) |
-| 操作七个页面、选择策略、恢复任务与追问 | [工作室使用手册](USER_GUIDE.md) |
+| 操作工作台、选择策略、恢复任务与追问 | [工作室使用手册](USER_GUIDE.md) |
 | 查启动参数、密钥优先级、联网条件和平台限制 | [配置参考](CONFIGURATION.md) |
 | 选择测试入口、判断跳过用例与 CI 覆盖 | [测试指南](TESTING.md) |
 | 找到模块、状态机、数据表和改动影响 | [开发架构](ARCHITECTURE.md) |
@@ -134,7 +134,7 @@ node tests/browser.mjs --replay
 | 研究循环、存储或工作流 | 运行 `test_studio.py` 和 `test_research_extras.py`（同上替换文件名）；从浏览器提交任务，打开事件和原始引文 |
 | 框架或模型 | 查看 unittest 的 `skipped` 数。两个隔离环境和主依赖齐备时，四个真实 SDK 的用例都应显示 `ok`；在线模型另做一次显式验收 |
 | 模型服务与工作台选模 | 运行 `test_model_providers.py` 和 `node tests/browser.mjs --providers`，从模型目录、工具回传到手机追问和报告导出，使用临时状态和本机模拟服务 |
-| 页面、图编辑器、训练面板 | `node tests/browser.mjs --studio`，覆盖七个页面、训练检查点预测、注意力数值与手机宽度 |
+| 页面、图编辑器、训练面板 | `node tests/browser.mjs --studio`，覆盖工作台主要页面、训练检查点预测、注意力数值与手机宽度 |
 | 协议、公开回放 | 运行[接口手册](INTERFACES.md)中的 MCP/A2A 验收；`node tests/browser.mjs --replay` 验证三份静态样例 |
 | 研究新能力 | 为输入、可观察输出和失败路径补一项针对性测试。Git 分支提交后再用本仓库的 HEAD 查证效果 |
 
@@ -142,7 +142,7 @@ node tests/browser.mjs --replay
 
 提交前执行 `git diff --check`、`git status --short --branch`；按文件添加改动后用 `git diff --cached --stat` 和 `git diff --cached` 核对公开内容。可以把功能分支推到有写权限的远端并开 PR。公共仓库可匿名克隆，写入时使用新机上的 GitHub 登录。合并到 `main` 后查看 [Verify Studio](https://github.com/glimjoe/strata-agent-studio/actions/workflows/verify.yml)。CI 安装主环境，运行 Python、CLI、Studio 与独立 Git 浏览器验收。两个隔离 SDK、独立 A2A 客户端、真实模型及静态回放另有上面的本地验收。
 
-GitHub Pages 读取 `main` 的 `/docs`。更换样例时，先用下面的命令查看导出器参数；选择已经完成且适合公开的自仓库调查、训练和成都实时行程，在临时文件检查问题、参数、回答、链接和地名，再替换 `docs/replays.json`。公开页面没有模型服务。构建结束后可从公开地址复跑浏览器验收。
+GitHub Pages 读取 `main` 的 `/docs`。更换样例时，先用下面的命令查看导出器参数；选择已经完成且适合公开的自仓库调查与训练任务。导出器从现有 `docs/replays.json` 原样沿用成都回放，无需旧版 `--travel` 参数。在临时文件检查问题、参数、回答、链接和地名，再替换 `docs/replays.json`。公开页面没有模型服务。构建结束后可从公开地址复跑浏览器验收。
 
 ```sh
 .venv/bin/python scripts/export_replays.py --help

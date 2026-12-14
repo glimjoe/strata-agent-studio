@@ -285,6 +285,12 @@ time.sleep(30)
         base = f"http://127.0.0.1:{port}" + wa
         self.assertEqual(self.request(port, wa + "/.well-known/agent-card.json")["url"], base + "/a2a/research")
         discovery = self.request(port, wa + "/.well-known/agent-descriptions")
+        self.assertEqual(len(discovery["items"]), 1)
+        for path, body in (("/agents/travel/card.json", None), ("/agents/travel/ad.json", None),
+                           ("/a2a/travel", {}), (api + "/town", None), (api + "/town/tick", {}),
+                           (api + "/town/speak", {})):
+            self.request(port, wa + path, body, status=404)
+        self.request(port, wa + api + "/runs", {"kind": "travel", "backend": "local"}, status=400)
         for item in discovery["items"]:
             self.assertTrue(item["@id"].startswith(base + "/agents/"))
         self.assertEqual(self.request(port, wa + "/integrations/openapi.json")["servers"], [{"url": base}])
@@ -302,6 +308,7 @@ time.sleep(30)
         })
         self.assertEqual(invalid["error"]["code"], -32001)
         probe = self.request(port, wa + api + "/mcp-probe", {})
+        self.assertEqual(set(probe["tools"]), {"search_sources", "commit_history", "trace_target"})
         self.assertEqual(probe["result"][0]["source"], "git:" + self.remote.a_heads[2])
         self.stop_http()
         self.close_workspaces()

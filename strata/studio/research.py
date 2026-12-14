@@ -6,7 +6,7 @@ import re
 import threading
 
 from .excerpts import asks_recent_commits, local_answer
-from .knowledge import context_pack
+from .knowledge import context_pack, evidence_start
 from .model import ANSWER, EFFORT, MODEL, PLAN, REVIEW
 from .modes import MODES
 from .workflow import order
@@ -27,6 +27,8 @@ class Research:
         if self.selection:
             self.model = service.providers.client(self.selection)
         self.question = request["question"]
+        self.parent_question = request.get("parent_question", "")
+        self.recent = asks_recent_commits(self.question) or asks_recent_commits(self.parent_question)
         self.scope = request["scope"]
         self.live = request["backend"] in ("openai", "provider")
         self.lock = threading.RLock()
@@ -144,16 +146,37 @@ class Research:
         self.trace("规划者", "plan.created", {"tasks": tasks})
         return tasks
 
+    def document_window(self):
+        if not self.recent or "文档" not in self.question or not re.search(r"改|变更|更新", self.question):
+            return None
+        scope = self.question
+        if not asks_recent_commits(scope):
+            if self.request.get("parent_head") not in (None, self.request["head"]):
+                raise ValueError("仓库版本已变化，请在当前版本重新查询提交后再追问文档变更")
+            scope = self.parent_question
+        count = re.search(r"(?:最近|最新)\s*(\d+)\s*(?:次|条|个)", scope)
+        if count:
+            return int(count[1])
+        return 1 if re.search(r"最新|最近一[次条个]", scope) else 12
+
     def collect(self, question, role="研究员", adaptive=False):
         observations = []
+        if not self.live and (count := self.document_window()) is not None:
+            docs = self.tool(role, "changed_documents", {"count": count})
+            if not docs:
+                raise ValueError("无法读取文档变更，请核对完整 Git 历史和提交范围（1–12 次）")
+            return [{"id": d["id"], "title": d["title"]} for d in docs]
         if adaptive and self.live:
             seen = {}
             history = None
+            prompt = {"question": question}
+            if self.parent_question:
+                prompt["previous_question"] = self.parent_question
             for turn in range(3):
                 _, (calls, history) = self.infer(
                     role,
                     "选择目录中的工具收集证据。证据充分时结束。",
-                    {"question": question},
+                    prompt,
                     tools=self.tools.specs(self.request["web"]),
                     transcript=history,
                 )
@@ -163,14 +186,11 @@ class Research:
                     ident = json.dumps([call["name"], call["args"]], sort_keys=True)
                     if ident not in seen and index < 3:
                         docs = self.tool(role, call["name"], call["args"])
-                        seen[ident] = [
-                            {
-                                "id": d["id"],
-                                "title": d["title"],
-                                "excerpt": d["body"][:900],
-                            }
-                            for d in docs
-                        ]
+                        seen[ident] = []
+                        for d in docs:
+                            start = evidence_start(question, d, 900, self.recent)
+                            seen[ident].append({"id": d["id"], "title": d["title"],
+                                                "excerpt": d["body"][start:start + 900]})
                         observations.extend(seen[ident])
                     history.append(
                         {
@@ -183,7 +203,10 @@ class Research:
                         }
                     )
         if not observations:
-            docs = self.tool(role, "search_sources", {"query": question[:512]})
+            query = question
+            if self.parent_question and not self.live:
+                query += "\n" + self.parent_question
+            docs = self.tool(role, "search_sources", {"query": query[:512]})
             observations.extend({"id": d["id"], "title": d["title"]} for d in docs)
             if self.request["web"]:
                 docs = self.tool(role, "search_papers", {"query": question[:300]})
@@ -205,7 +228,9 @@ class Research:
         groups = {}
         for doc in docs:
             groups.setdefault(doc["origin"].split(":")[0], []).append(doc)
-        priority = ["crossref", "git"] if self.request["web"] else ["git"]
+        priority = ["git-documents", "git"]
+        if self.request["web"]:
+            priority.insert(0, "crossref")
         kinds = list(dict.fromkeys(priority + list(groups)))
         interleaved = [
             groups[k][index]
@@ -225,7 +250,7 @@ class Research:
             )
         pack = context_pack(
             self.question, interleaved, memories, self.request["budget"],
-            latest_git=not self.live and asks_recent_commits(self.question),
+            latest_git=self.recent,
         )
         self.trace(
             "上下文",
@@ -277,7 +302,9 @@ class Research:
                     schema=ANSWER,
                 )
         else:
-            out = local_answer(self.question, pack["sources"], self.sources)
+            previous = next((m["body"] for m in pack["memory"] if m["kind"] == "previous_answer"), "")
+            context = self.parent_question + "\n" + previous.split("\n\n", 1)[0]
+            out = local_answer(self.question, pack["sources"], self.sources, context)
             if critique:
                 out["limitations"].append(critique["feedback"])
         self.trace(

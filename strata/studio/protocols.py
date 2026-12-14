@@ -8,14 +8,13 @@ CONTEXT = {
     "@vocab": "https://schema.org/",
     "ad": "https://agent-network-protocol.com/ad#",
 }
-AGENTS = {"research": "证据研究员", "travel": "旅行规划师"}
+AGENTS = {"research": "证据研究员"}
 
 
 def card(base, agent="research"):
-    travel = agent == "travel"
     return {
         "name": AGENTS[agent],
-        "description": "查询地方行程" if travel else "检索资料并产出可复核报告",
+        "description": "检索资料并产出可复核报告",
         "url": base + "/a2a/" + agent,
         "version": "2.0.0",
         "protocolVersion": "0.3.0",
@@ -29,7 +28,7 @@ def card(base, agent="research"):
                 "name": AGENTS[agent],
                 "description": "本地工作区任务",
                 "tags": [agent],
-                "examples": ["成都" if travel else "解释 ReAct 的证据循环"],
+                "examples": ["解释 ReAct 的证据循环"],
             }
         ],
     }
@@ -144,7 +143,6 @@ def rpc(service, agent, body):
                         "kind": agent,
                         "mode": "plan",
                         "backend": "local",
-                        "city": question,
                         "context_id": m.get("contextId") or uuid4().hex,
                         "a2a_agent": agent,
                     }

@@ -3,7 +3,6 @@
 import argparse
 import json
 import re
-from functools import lru_cache
 from pathlib import Path
 
 from mcp.server.fastmcp import FastMCP
@@ -11,7 +10,6 @@ from ..repository import Repository
 from .db import Database
 from .knowledge import Knowledge
 from .tools import Registry
-from .travel import TravelService
 
 
 def create(repo_path, state, *, head=None, repository_id=None, branch=None):
@@ -49,28 +47,6 @@ def create(repo_path, state, *, head=None, repository_id=None, branch=None):
     def trace_target(target: str) -> str:
         """Trace a file#/pointer or file::text through Git history."""
         return call("trace_target", {"target": target})
-
-    @lru_cache(maxsize=8)
-    def travel(city, live):
-        return TravelService(city, live)
-
-    @server.tool()
-    def travel_places(city: str, live: bool = False) -> str:
-        """Discover places and geographic coordinates."""
-        provider = travel(city, live)
-        return json.dumps(
-            {"places": provider.places(), "center": provider.center}, ensure_ascii=False
-        )
-
-    @server.tool()
-    def travel_weather(city: str, live: bool = False) -> str:
-        """Retrieve destination weather with source information."""
-        return json.dumps(travel(city, live).weather(), ensure_ascii=False)
-
-    @server.tool()
-    def travel_lodging(city: str, live: bool = False) -> str:
-        """Retrieve accommodation options or explicit fixture estimates."""
-        return json.dumps(travel(city, live).lodging(), ensure_ascii=False)
 
     @server.resource("strata://workspace")
     def workspace() -> str:

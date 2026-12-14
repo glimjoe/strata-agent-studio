@@ -48,7 +48,7 @@ class ResearchExtras(unittest.TestCase):
             },
         )
         self.assertEqual(
-            len(discovery("http://localhost", self.s.db.objects("agent"))["items"]), 3
+            len(discovery("http://localhost", self.s.db.objects("agent"))["items"]), 2
         )
 
     def framework(self, mode):

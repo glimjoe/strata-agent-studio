@@ -88,6 +88,9 @@ export async function studioBrowser({
   const child = await evaluate("fetch('/studio/api/runs/' + location.hash.split('/')[1]).then(r => r.json())");
   assert.notEqual(child.id, originalId);
   assert.equal(child.request.parent, originalId);
+  assert.equal(child.result.sources[0].origin, "git-documents");
+  assert.ok(child.result.sources[0].body.length > 0);
+  assert.ok(!child.result.sources[0].body.includes(".agents/"));
   await byText("继续追问");
   await pageText("正在追问");
   await evaluate("document.querySelector('#question').value='哪些证据可以复核？'");
@@ -176,62 +179,7 @@ export async function studioBrowser({
     return old.querySelector('.local-excerpt p').textContent === source.body
       && old.querySelector('blockquote').textContent === source.body;
   })()`), true);
-  await nav("travel", "行程约束");
-  const travelRunCount = () => evaluate(`(async () => {
-    const overview = await (await fetch('/studio/api/overview')).json();
-    return overview.runs.filter(row => row.kind === 'travel').length;
-  })()`);
-  const travelCountBefore = await travelRunCount();
-  const invalidTravelInputs = [
-    [0, "0"], [0, "6"], [0, "1.5"], [0, ""],
-    [1, "0"], [1, "100001"], [1, "1.5"], [1, ""],
-  ];
-  for (const [field, value] of invalidTravelInputs) {
-    await evaluate(`{
-      const number = document.querySelectorAll('#view input[type=number]')[${field}];
-      number.value = ${JSON.stringify(value)};
-      window.__invalidTravelField = null;
-      number.addEventListener('invalid', () => {
-        window.__invalidTravelField = number.validationMessage;
-      }, {once: true});
-    }`);
-    await byText("规划行程 →");
-    await waitPage("!document.querySelector('#view .primary')?.disabled");
-    assert.equal(
-      await travelRunCount(), travelCountBefore,
-      `Invalid travel input ${field}=${value} created a run`,
-    );
-    assert.ok(
-      await evaluate("window.__invalidTravelField"),
-      `Travel input ${field}=${value} needs a validation message`,
-    );
-    await evaluate(`document.querySelectorAll('#view input[type=number]')[${field}].value = ${field === 0 ? 2 : 900}`);
-  }
-  for (const [days, money] of [[1, 1], [5, 100000]]) {
-    await evaluate(`{
-      const [days, money] = document.querySelectorAll('#view input[type=number]');
-      days.value = ${days};
-      money.value = ${money};
-    }`);
-    await byText("规划行程 →");
-    await pageText("生成行程");
-    await pageText("天气与住宿来源");
-    await nav("travel", "行程约束");
-  }
-  assert.equal(await travelRunCount(), travelCountBefore + 2);
-  await byText("规划行程 →");
-  await pageText("生成行程");
-  await pageText("天气与住宿来源");
-  await nav("town", "居民对话");
-  await click("#tickTown");
-  await pageText("时刻 1");
-  await evaluate(
-    "document.querySelector('#view textarea').value='谢谢，记住蓝色风筝'",
-  );
-  await byText("发送");
-  await waitPage("document.querySelector('#details').open");
-  await click("#close");
-  await pageText("蓝色风筝");
+  assert.equal(await evaluate("document.querySelectorAll('#nav a[href=\"#travel\"], #nav a[href=\"#town\"]').length"), 0);
   await nav("labs", "策略训练");
   await byText("启动评测");
   await pageText("8 / 8 通过");
@@ -413,8 +361,22 @@ export async function studioBrowser({
     mobile: true,
   });
   assert.equal(await evaluate("document.documentElement.scrollWidth"), 390);
+  await evaluate(`(async () => {
+    for (let i = 0; i < 81; i++) {
+      const created = await fetch('/studio/api/runs', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({backend:'local', question:'QA pagination ' + i})
+      });
+      if (!created.ok) throw Error('Could not create pagination sample');
+    }
+  })()`);
+  await nav("recent", "加载更早的任务");
+  await byText("加载更早的任务");
+  await pageText(originalQuestion);
+  await evaluate("[...document.querySelectorAll('button.item')].find(b => b.querySelector('b').textContent === " + JSON.stringify(originalQuestion) + ").click()");
+  await waitPage("location.hash === '#run/" + originalId + "' && !!document.querySelector('.citation')");
   assert.deepEqual(errors, []);
   console.log(
-    "PASS Studio: research, trace, workflow, knowledge, travel MCP, town, eval, checkpoint prediction, protocols, mobile layout",
+    "PASS Studio: research, trace, workflow, knowledge, eval, checkpoint prediction, protocols, mobile layout",
   );
 }

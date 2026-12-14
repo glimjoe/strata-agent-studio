@@ -15,7 +15,7 @@ unittest 成功应以最终 `OK` 及跳过数量为准；`eval` 应显示四个�
 | --- | --- |
 | [test_agent.py](../tests/test_agent.py) | 固定 HEAD、回滚、第一父链、缺失与未知值、部分窗口、并发检查点；另有独立的目标解析、类型和 Ollama 响应校验 |
 | [test_cli.py](../tests/test_cli.py) | 非演示仓库上的跨进程 ask → resume → report → verify |
-| [test_studio.py](../tests/test_studio.py) | 本地六种模式、临时注册模式与整数工具、工作流校验、长连接 MCP 读回替换资料、上下文与引用、小镇记忆、研究恢复、终态事件可见时取消、A2A 映射写失败回滚及并发和重启重试 |
+| [test_studio.py](../tests/test_studio.py) | 本地六种模式、临时注册模式与整数工具、工作流校验、长连接 MCP 读回替换资料、文末证据与提交追问、历史翻页、旧数据兼容、研究恢复、终态事件可见时取消、A2A 映射写失败回滚及并发和重启重试 |
 | [test_research_extras.py](../tests/test_research_extras.py) | GAIA 格式对齐与边界、低代码导出、ANP 登记发现、四个真实研究框架 |
 | [test_repository_workspaces.py](../tests/test_repository_workspaces.py) | 认证 Git HTTP、完整历史、固定提交、PAT 替换和密钥丢失、更新失败保留、中断限时、跨仓库请求与协议隔离 |
 
@@ -46,7 +46,7 @@ node tests/browser.mjs --replay
 
 | 入口 | 启动方式与覆盖 |
 | --- | --- |
-| `--studio` | 启动临时 Studio；提问、按编号展开保存的原文、导出、刷新后追问、历史重开、任务 SSE、工作流、资料导入、离线旅行 MCP、小镇、评测、CPU 训练与权重预测、协议页和移动宽度 |
+| `--studio` | 启动临时 Studio；提问、按编号展开保存的原文、导出、刷新后追问、历史重开、任务 SSE、工作流、资料导入、历史翻页、评测、CPU 训练与权重预测、协议页和移动宽度 |
 | `--repositories` | 启动合成 Git smart HTTP 与 Studio；添加两个认证仓库、分支拉取、单选切换、在途 SSE 隔离、导出与 Git 链接、返回历史及 390px 宽度 |
 | 无参数 | 启动合成 Git 演示；证据选择、导出、暂停／单步／继续、歧义确认、历史、移动宽度及 JS 异常 |
 | `--replay` | 用 `python3 -m http.server` 提供 `docs/`；核对三份记录的摘要、出处和完整结果，展开过程后逐步播放，并检查移动宽度 |
@@ -56,11 +56,11 @@ node tests/browser.mjs --replay
 
 `PYTHON` 只覆盖 Git／Studio 子进程解释器，回放本地服务器仍从 PATH 调用 `python3`。Studio 默认使用 `.venv/bin/python`，Git 演示默认使用 `python3`。Chrome 和应用均使用临时目录，脚本退出时清理；选择 headless Linux Chrome 时还需满足该机器的 Chrome 运行条件。
 
-普通页面检查默认等待 12 秒，CPU 训练完成使用独立的 90 秒上限，并继续校验检查点预测和注意力矩阵。知识页面导入长行并查询尾部词，同时受控延迟默认检索响应，确认最新查询的结果保留。旅行页面验证空值、小数和越界值提示对应字段且运行数不增加，并提交两组边界值及默认值完成离线行程。[长行切片](https://github.com/glimjoe/strata-agent-studio/issues/1) · [旅行表单](https://github.com/glimjoe/strata-agent-studio/issues/4)
+普通页面检查默认等待 12 秒，CPU 训练完成使用独立的 90 秒上限，并继续校验检查点预测和注意力矩阵。知识页面导入长行并查询尾部词，同时受控延迟默认检索响应，确认最新查询的结果保留。[长行切片](https://github.com/glimjoe/strata-agent-studio/issues/1)
 
 协议中心浏览器检查暂停 MCP 响应，验证等待和超时提示，再用真实探测验证重试结果。`test_mcp_probe.py` 使用真实本地 HTTP 和 stdio，令合成子进程收到工具调用后保持阻塞并忽略 SIGTERM。以 1 秒截止验证连接保持时返回 HTTP 504、提前断连时也回收线程和进程，随后真实探测仍成功。[MCP 探测](https://github.com/glimjoe/strata-agent-studio/issues/5)
 
-浏览器验收使用本地策略，不证明 OpenAI、Crossref 或实时旅行服务可用。额外给无参数命令传一个文件路径可以保存 Git 演示截图，这是该分支的独立可选参数。
+浏览器验收使用本地策略，不证明 OpenAI 或 Crossref可用。额外给无参数命令传一个文件路径可以保存 Git 演示截图，这是该分支的独立可选参数。
 
 ## 协议与真实外部服务
 
@@ -77,7 +77,6 @@ BASE=http://127.0.0.1:8765
 | --- | --- |
 | 真实 OpenAI 研究 | 选择 OpenAI ReAct，轨迹有原生工具调用、模型用量与有效来源，任务最终完成 |
 | 学术检索 | 开启学术开关，工具结果有 Crossref 题录／DOI，报告能打开相应来源 |
-| 实时旅行 | 选择实时来源，分别检查地理、天气、住宿输出及缺价说明 |
 | BFCL 三题 | 三条固定样本各有期望、实际和匹配结果，保留样本 revision |
 | 双向盲评 | 两份同题已完成报告，保留交换顺序后的两次投票与最终判定 |
 

@@ -127,6 +127,85 @@ class StudioTest(unittest.TestCase):
         self.assertFalse(result["excerpts"])
         self.assertIn("缺少直接依据", result["answer"])
 
+    def test_latest_commit_reaches_react_and_writer(self):
+        for i in range(5):
+            subprocess.run(["git", "-C", str(self.repo.path), "-c", "user.name=QA", "-c",
+                            "user.email=qa@example.invalid", "commit", "--allow-empty", "-qm",
+                            f"QA {i} " + "a" * 120], check=True)
+        head = self.repo.head()
+        latest = self.repo.history(head, 1)[0][0]
+        observed = []
+
+        class Probe:
+            key = "QA"
+
+            def request(self, instructions, data, *, tools, transcript, **_):
+                meta = {"input": 1, "output": 1}
+                if tools:
+                    if transcript is None:
+                        return "", [{"call_id": "qa", "name": "commit_history", "args": {}}], meta
+                    observed.append(json.loads(transcript[-1]["output"])[0]["excerpt"])
+                    return "", [], meta
+                doc = data["context"]["sources"][0]
+                observed.append(doc["body"])
+                return {"answer": f"[{doc['id']}]", "citations": [doc["id"]], "limitations": []}, [], meta
+
+        self.s.model = Probe()
+        q = "最近有哪些 Git 提交？"
+        row = self.wait(self.s.submit({"question": q, "backend": "openai"}))
+        self.assertEqual(row["status"], "completed", row["error"])
+        self.assertEqual(len(observed), 2)
+        for excerpt in observed:
+            for field in latest.values():
+                self.assertIn(field, excerpt)
+        local = self.wait(self.s.submit({"question": q, "backend": "local"}))
+        for field in (head[:12], latest["date"], latest["title"]):
+            self.assertIn(field, local["result"]["answer"])
+
+    def test_tail_evidence_and_followup_grounding(self):
+        question = "海棠项目的退款复核期限是什么？"
+        sentence = "海棠项目的退款复核期限为七个工作日。"
+        body = "📘 常规说明。\n" * 210 + sentence
+        doc, = self.s.kb.upload("海棠项目", body)
+        for budget in (8500, 18000):
+            row = self.wait(self.s.submit({"question": question, "backend": "local", "budget": budget}))
+            quote = row["result"]["excerpts"][doc["id"]]
+            self.assertEqual(quote, {"text": sentence, "start": body.index(sentence)})
+        for project, days in (("海棠", "七"), ("银杏", "三")):
+            self.s.kb.upload(project + "项目", f"{project}项目由专员负责。{project}项目退款复核期限为{days}个工作日。")
+        for project, days in (("海棠", "七"), ("银杏", "三")):
+            parent = self.wait(self.s.submit({"question": project + "项目由谁负责？", "backend": "local"}))
+            child = self.wait(self.s.submit({"question": "它的退款复核期限是多久？", "backend": "local",
+                                             "parent": parent["id"]}))
+            self.assertIn(days + "个工作日", child["result"]["answer"].split("\n\n")[0])
+        self.s.kb.upload("QA 合同", "紫藤合同续签日期为六月。茉莉合同续签日期为十月。")
+        parent = self.wait(self.s.submit({"question": "茉莉合同", "backend": "local"}))
+        child = self.wait(self.s.submit({"question": "它的续签日期是什么？", "backend": "local",
+                                         "parent": parent["id"]}))
+        self.assertIn("茉莉合同续签日期为十月", child["result"]["answer"])
+        packed = context_pack("追问", [doc], [{"id": "p", "kind": "previous_answer", "body": body}], 600)
+        self.assertTrue(packed["memory"][0]["body"])
+        self.assertLessEqual(packed["used_chars"], 600)
+
+    def test_followup_reads_changed_paths_from_pinned_history(self):
+        parent = self.wait(self.s.submit({"question": "最近有哪些 Git 提交？", "backend": "local"}))
+        req = {"question": "这些提交中改了哪些文档？", "backend": "local", "parent": parent["id"]}
+        child = self.wait(self.s.submit(req))
+        self.assertEqual(child["status"], "completed", child["error"])
+        self.assertIn("NOTES.md", child["result"]["answer"])
+        self.assertNotIn("reader.py", child["result"]["answer"])
+        self.assertEqual(child["result"]["sources"][0]["source"], "git:" + self.repo.head())
+        subprocess.run(["git", "-C", str(self.repo.path), "-c", "user.name=QA", "-c",
+                        "user.email=qa@example.invalid", "commit", "--allow-empty", "-qm", "move"], check=True)
+        self.assertIn("版本已变化", self.wait(self.s.submit(req))["error"])
+
+    def test_history_cursor_survives_new_run(self):
+        ids = [self.s.db.start_run("research", {"question": str(i)}) for i in range(81)]
+        page = self.s.db.list_runs()
+        self.assertEqual([r["id"] for r in page], ids[:0:-1])
+        self.s.db.start_run("research", {"question": "new"})
+        self.assertEqual([r["id"] for r in self.s.db.list_runs(page[-1]["id"])], ids[:1])
+
     def test_inventory_includes_empty_files_and_counts_chunks(self):
         for i in range(101):
             (self.repo.path / f"00-{i:03}.md").write_text("" if i == 0 else "a" * 3700 if i == 1 else "hi")
@@ -268,19 +347,28 @@ class StudioTest(unittest.TestCase):
                 self.s, "travel", dict(body, method="tasks/get", params={"id": a["id"]})
             ),
         )
-        self.assertEqual(len(discovery("http://localhost")["items"]), 2)
+        self.assertEqual(len(discovery("http://localhost")["items"]), 1)
 
-    def test_town_memory_is_resident_scoped(self):
-        a = self.s.town.speak("lin", "谢谢，记住海风", "local")
-        b = self.s.town.speak("lin", "上次说了什么", "local")
-        c = self.s.town.speak("su", "上次说了什么", "local")
-        self.assertEqual(a["affinity"], 2)
-        self.assertIn("海风", b["text"])
-        self.assertFalse(c["recalled"])
-        for _ in range(15):
-            world = self.s.town.tick()
-        self.assertTrue(world["relations"])
-        self.assertEqual(world["tick"], 15)
+    def test_retired_demos_preserve_legacy_data_without_dispatch(self):
+        db = self.s.db
+        self.assertIsNone(db.get("world", "town"))
+        db.put("world", "town", {"tick": 17})
+        db.memory("town:lin", "episodic", "旧对话", "QA")
+        old = db.start_run("travel", {"question": "QA 行程"})
+        db.finish_run(old, "completed", result={"city": "成都"}, expected="queued")
+        pending = db.start_run("travel", {"question": "未完成行程"})
+        self.s.close()
+        self.s = Service(self.tmp.name, self.repo, model=OpenAI(key=""))
+        self.addCleanup(self.s.close)
+        with self.assertRaises(ValueError):
+            self.s.submit({"kind": "travel", "backend": "local"})
+        with self.assertRaisesRegex(ValueError, "已停用"):
+            self.s.resume(pending)
+        self.assertEqual(self.s.db.run(pending)["status"], "interrupted")
+        self.assertEqual(self.s.db.run(old)["result"], {"city": "成都"})
+        self.assertEqual(self.s.db.get("world", "town"), {"tick": 17})
+        self.assertEqual(self.s.db.memories("town:lin")[0]["body"], "旧对话")
+        self.assertFalse(self.s.db.memories("workspace"))
 
     def test_cancel_as_soon_as_completion_event_is_visible(self):
         database = self.s.db

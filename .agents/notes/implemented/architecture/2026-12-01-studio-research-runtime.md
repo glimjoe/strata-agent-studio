@@ -12,7 +12,7 @@ Status: implemented
 
 ## Decision
 
-每个仓库工作区由一个 `Service` 绑定数据库、工具、模型和独占租约。提交时校验输入，在工作区发布锁内取得仓库、分支与 SHA 快照，保存 `queued` 后交给最多四个工作线程。父研究必须已经完成，其摘要进入新任务的工作上下文。重启将未结束任务标为 `interrupted`。
+每个仓库工作区由一个 `Service` 绑定数据库、工具、模型和独占租约。提交时校验输入，在工作区发布锁内取得仓库、分支与 SHA 快照，保存 `queued` 后交给最多四个工作线程。父研究必须已经完成，其摘要进入新任务的工作上下文。[证据和历史](../feature/2026-12-14-research-evidence-and-history.md)说明父问题的使用与版本范围。重启将未结束任务标为 `interrupted`。
 
 十种研究模式复用 `Research` 的采集、上下文、写作、审稿、来源与事件机制。`backend=local` 使用确定性检索和摘录；`openai` 使用 Responses 适配器，模型配置为 `gpt-6.1-terra` / `high`。工具名、参数和本轮学术检索开关由 `Registry` 再校验。OpenAI ReAct 收集最多三轮工具决策，每轮只执行前三项中的未重复调用。
 
@@ -28,7 +28,7 @@ Status: implemented
 
 LangGraph 与 AutoGen 在主解释器中调用真实 SDK；AgentScope 与 CAMEL 在各自的 `.strata-envs/<框架>/bin/python` 中运行。隔离 worker 通过 `STRATA_RPC` 请求宿主执行规划、检索、审稿和修订，工具与模型调用仍由宿主持有。解释器隔离用于依赖兼容，不构成完整的操作系统网络隔离。
 
-研究步骤缓存键由原任务 ID 加标签和输入摘要生成。恢复使用原 ID 与保存的输入，重新进入执行逻辑；只有匹配已落盘步骤时才发出 `checkpoint.replay`。取消在协作式检查点生效。训练、旅行与评测恢复从各自入口重做；恢复开始事件的事务边界由[恢复尝试决定](../feature/2026-11-28-visible-resume-attempts.md)持有。
+研究步骤缓存键由原任务 ID 加标签和输入摘要生成。恢复使用原 ID 与保存的输入，重新进入执行逻辑；只有匹配已落盘步骤时才发出 `checkpoint.replay`。取消在协作式检查点生效。训练与评测恢复从各自入口重做；恢复开始事件的事务边界由[恢复尝试决定](../feature/2026-11-28-visible-resume-attempts.md)持有。
 
 ## Implementation evidence
 

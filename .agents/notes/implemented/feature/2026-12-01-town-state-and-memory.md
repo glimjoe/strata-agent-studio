@@ -4,6 +4,8 @@ Status: implemented
 
 本篇于 2026-12-01 首次补录，核对代码基线为 `841b9e2a5adb96de2c388255496f67bb108a6b82`；日期不代表功能首次实现日。
 
+2026-12-14 起仅保留为旧版实现记录。当前入口和历史数据范围见[移除演示](../simplification/2026-12-14-retire-demos.md)。
+
 ## Problem
 
 小镇需要在推进时钟和居民对话后继续保留位置、关系与过去交流。若不同居民读到彼此的对话记忆，或记忆写入与世界更新脱节，界面呈现的角色连续性就失去明确依据。
@@ -18,7 +20,7 @@ Status: implemented
 
 ## Implementation evidence
 
-- [Town](../../../../strata/studio/town.py)：初始化、`tick`、`speak` 与同事务保存。
+- [Town](https://github.com/glimjoe/strata-agent-studio/blob/eb9a87ae214791115d6d40b9c4ec3d8d0370d2c0/strata/studio/town.py)：初始化、`tick`、`speak` 与同事务保存。
 - [Database](../../../../strata/studio/db.py)：`memories` 与按 `(kind,id)` 存取对象。
 - [Studio HTTP](../../../../strata/studio/http.py)：读取小镇、推进和对话入口。
 

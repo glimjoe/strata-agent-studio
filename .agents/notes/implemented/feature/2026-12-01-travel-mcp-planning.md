@@ -4,6 +4,8 @@ Status: implemented
 
 本篇于 2026-12-01 首次补录，核对代码基线为 `841b9e2a5adb96de2c388255496f67bb108a6b82`；日期不代表功能首次实现日。
 
+2026-12-14 起仅保留为旧版实现记录。当前入口和历史数据范围见[移除演示](../simplification/2026-12-14-retire-demos.md)。
+
 ## Problem
 
 行程需要地点、天气和住宿三个来源，但公开数据可能缺价格、超出预报日期或暂时失败。用户需要区分离线样例、实时信息、已知费用与实际可行性，不能把有日程结果当作价格和预算均已确认。
@@ -20,8 +22,8 @@ Status: implemented
 
 ## Implementation evidence
 
-- [旅行工具与排程](../../../../strata/studio/travel.py)：`TravelService`、`itinerary`。
-- [MCP 消费者](../../../../strata/studio/mcp_client.py)：同会话并发、来源错误降级和事件。
+- [旅行工具与排程](https://github.com/glimjoe/strata-agent-studio/blob/eb9a87ae214791115d6d40b9c4ec3d8d0370d2c0/strata/studio/travel.py)：`TravelService`、`itinerary`。
+- [MCP 消费者](https://github.com/glimjoe/strata-agent-studio/blob/eb9a87ae214791115d6d40b9c4ec3d8d0370d2c0/strata/studio/mcp_client.py)：同会话并发、来源错误降级和事件。
 - [MCP 服务](../../../../strata/studio/mcp_server.py)：旅行三工具的注册与来源复用。
 
 ## Related notes audit

@@ -45,11 +45,10 @@ sequenceDiagram
 | --- | --- | --- |
 | 仓库目录、分支拉取与空间选择 | [工作区管理](../strata/studio/workspaces.py)、[Git 子进程](../strata/studio/git_process.py)、[仓库凭据](../strata/studio/repository_credentials.py) | 目录发布记录、固定对象库、分代工作树、Service 租约和显式请求作用域；核对中断、跨仓库 ID、PAT 脱敏与旧 CLI |
 | Git 证据、回滚检测 | [旧引擎](../strata/engine.py)、[Git 对象读取](../strata/repository.py)、[观察规则](../strata/probes.py)、[报告](../strata/report.py) | `trace_target` 和独立 CLI 都使用这套引擎。核对第一父链、来源 SHA、文件缺失与数据类型；详见 [Git 调查指南](GIT_AGENT.md)与[证据基线](../.agents/notes/implemented/architecture/2026-12-01-git-evidence-engine.md) |
-| 检索/记忆 | [knowledge.py](../strata/studio/knowledge.py)、[tools.py](../strata/studio/tools.py)、[research.py](../strata/studio/research.py) | Git 资料按提交分区；用户同标题资料重新导入会替换旧切片。BM25 和语料 SVD 结果按倒数排名融合；上下文预算同时留给证据与记忆。[资料与记忆基线](../.agents/notes/implemented/architecture/2026-12-01-knowledge-and-memory.md) |
+| 检索/记忆 | [knowledge.py](../strata/studio/knowledge.py)、[tools.py](../strata/studio/tools.py)、[research.py](../strata/studio/research.py) | Git 资料按提交分区；用户同标题资料重新导入会替换旧切片。BM25 和语料 SVD 结果按倒数排名融合；上下文预算同时留给证据与记忆。长资料按问题匹配位置取窗口，提交历史按需优先保留最新记录。[资料与记忆基线](../.agents/notes/implemented/architecture/2026-12-01-knowledge-and-memory.md) |
 | 研究模式、图编排 | [模式表](../strata/studio/modes.py)、[共享研究步骤](../strata/studio/research.py)、[图校验](../strata/studio/workflow.py) | 模式表提供名称、执行函数和菜单可用条件。工作流校验节点、重复边、环、输入类型和唯一输出，再由研究器沿边传递结果。[研究执行基线](../.agents/notes/implemented/architecture/2026-12-01-studio-research-runtime.md) |
 | 第三方多智能体框架 | [frameworks.py](../strata/studio/frameworks.py)、[bridge.py](../strata/studio/bridge.py)、[worker.py](../strata/studio/worker.py) | LangGraph、AutoGen 在主解释器。AgentScope、CAMEL 由隔离子进程发出角色操作，主进程持有工具与模型；涉及环境的修改也要检查 [安装器](../scripts/framework_envs.py)。[框架与恢复边界](../.agents/notes/implemented/architecture/2026-12-01-studio-research-runtime.md#framework-and-recovery-boundaries) |
-| MCP / A2A / ANP / 低代码 | [MCP 服务](../strata/studio/mcp_server.py)、[MCP 客户端](../strata/studio/mcp_client.py)、[协议](../strata/studio/protocols.py)、[集成定义](../strata/studio/integrations.py) | A2A 与 Studio HTTP 共享任务，MCP 为 stdio 子进程。交换参数或返回字段时同时更新客户端、样例与[接口手册](INTERFACES.md)。[协议基线](../.agents/notes/implemented/architecture/2026-12-01-local-protocol-boundaries.md) |
-| 旅行、小镇 | [travel.py](../strata/studio/travel.py)、[town.py](../strata/studio/town.py) | 旅行一次会话调用地点、天气、住宿工具；小镇把居民、关系和时钟持久化，居民记忆以独立 scope 召回。离线和实时来源分别验证。[旅行基线](../.agents/notes/implemented/feature/2026-12-01-travel-mcp-planning.md) · [小镇基线](../.agents/notes/implemented/feature/2026-12-01-town-state-and-memory.md) |
+| MCP / A2A / ANP / 低代码 | [MCP 服务](../strata/studio/mcp_server.py)、[MCP 探测客户端](../strata/studio/http.py)、[协议](../strata/studio/protocols.py)、[集成定义](../strata/studio/integrations.py) | A2A 与 Studio HTTP 共享任务，MCP 为 stdio 子进程。交换参数或返回字段时同时更新客户端、样例与[接口手册](INTERFACES.md)。[协议基线](../.agents/notes/implemented/architecture/2026-12-01-local-protocol-boundaries.md) |
 | 训练、评测 | [training.py](../strata/studio/training.py)、[evaluation.py](../strata/studio/evaluation.py)、[benchmarks.py](../strata/studio/benchmarks.py) | 核对固定种子、两步动作、同一留出集、检查点预测和注意力数值。BFCL 样本、GAIA 格式评分和双向盲评有各自的输入与结果。[训练与评测基线](../.agents/notes/implemented/feature/2026-12-01-training-and-evaluation.md) |
 | GitHub Pages | [静态入口](index.html)、[回放渲染](replay.js)、[样例](replays.json)、[导出器](../scripts/export_replays.py) | Pages 从静态 JSON 绘制回放，无本机 API。先跑 `node tests/browser.mjs --replay`，再核对公开部署 |
 
@@ -65,12 +64,12 @@ HTTP 在入口解析 `/w/<仓库ID>/`，将固定 Service 交给 Studio、旧 Gi
 | --- | --- | --- |
 | `studio_runs` | 类型、状态、固定输入问题、HEAD、结果、错误 | `queued → running → completed/failed`；取消经历 `cancelling → cancelled`。服务重启将仍在处理的项标为 `interrupted` |
 | `studio_events` | 角色、动作、数据和顺序号 | 续订时能从上次 seq 继续读；界面上的成功以任务最终状态与产物为准 |
-| `studio_objects` | 图、索引元数据、检查点、小镇状态、协议登记等 | 以 `(kind,id)` 隔离用途。研究检查点的 key 包含原任务 ID 和输入摘要，恢复必须沿用同一任务 ID |
-| `documents`、`memories` | 原文切片及来源；带 scope 的情景、语义、程序记忆 | 已完成结果内嵌所用来源，更新知识库后旧结果仍可阅读。调整检索时校验当前 HEAD 与居民/工作区边界 |
+| `studio_objects` | 图、索引元数据、检查点、协议登记等 | 以 `(kind,id)` 隔离用途。研究检查点的 key 包含原任务 ID 和输入摘要，恢复必须沿用同一任务 ID |
+| `documents`、`memories` | 原文切片及来源；带 scope 的情景、语义、程序记忆 | 已完成结果内嵌所用来源，更新知识库后旧结果仍可阅读。调整检索时校验当前 HEAD 与工作区记忆边界 |
 | `runs`、`events` | 独立 Git 调查的状态、检查点版本和证据事件 | 通过期望版本做条件更新；状态和对应事件在同一事务落盘。这套乐观并发机制属于 Git 调查路径 |
 | `policies/<id>.pt` | 训练完成后的模型权重 | 临时文件写完后替换。数据库的训练报告与磁盘权重使用同一任务 ID |
 
-Studio 的研究步骤缓存与任务终态分别落盘。恢复请求以条件更新把任务置为 `queued`。执行线程认领该任务时，在同一事务中更新为 `running` 并追加 `run.resumed`。训练在获得训练锁后才认领。恢复后的研究重新进入执行逻辑，按输入匹配已完成步骤，只在命中时追加 `checkpoint.replay`。外部模型已经成功、缓存写入前进程退出时，恢复可能重复请求。训练、旅行和评测从其任务入口重新执行。[本机接口](INTERFACES.md#studio-http-速查)
+Studio 的研究步骤缓存与任务终态分别落盘。恢复请求以条件更新把任务置为 `queued`。执行线程认领该任务时，在同一事务中更新为 `running` 并追加 `run.resumed`。训练在获得训练锁后才认领。恢复后的研究重新进入执行逻辑，按输入匹配已完成步骤，只在命中时追加 `checkpoint.replay`。外部模型已经成功、缓存写入前进程退出时，恢复可能重复请求。训练和评测从其任务入口重新执行。[本机接口](INTERFACES.md#studio-http-速查)
 
 变更表结构时检查已有 SQLite 文件的升级路径。建表发生在 [Store](../strata/store.py) 与 [Database](../strata/studio/db.py) 初始化处。目前没有独立的 schema 迁移版本管理器。[异路径迁移与读回验证](MIGRATION.md)
 

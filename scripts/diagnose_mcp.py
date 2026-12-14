@@ -15,7 +15,6 @@ import urllib.request
 def validate(value):
     expected = {
         "search_sources", "commit_history", "trace_target",
-        "travel_places", "travel_weather", "travel_lodging",
     }
     if not value.get("protocol") or set(value.get("tools", [])) != expected:
         raise ValueError("Protocol or tool discovery is incomplete")

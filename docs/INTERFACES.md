@@ -61,7 +61,6 @@ curl -fsS "$BASE/studio/api/runs/$RID/export"
 | --- | --- | --- |
 | research | `question` 必填；`mode` 可从 overview.modes 读取；`backend` 为 local、openai 或 provider；`budget` 为 600–18000 字符。可选 `web:true` 开启论文检索，`parent` 传已完成任务 ID | 报告、引用、来源与运行用量。省略 backend 与 connection_id 时默认 openai |
 | workflow | `kind:"research",mode:"workflow",graph:{name,nodes,edges}`；可直接用 overview.default_graph | 经 DAG 类型校验后按拓扑顺序执行；节点事件记录输入和产物 |
-| travel | `kind:"travel",backend:"local",city:"成都",days:2,money:900`；可选 ISO 日期 `start`、`live_data:true`。`days` 为 1–5 的整数，`money` 为 1–100000 的整数 | 日程、预算估算、天气和住宿来源；实时数据与离线样例分开标识 |
 | training | `kind:"training",backend:"local",seed:17`；种子 0–99999 | 初始/SFT/GRPO 指标、留出集、权重文件名；完成后用 predict 读取 |
 | eval | `kind:"eval",backend:"local"`；OpenAI 会增加在线工具选择；另用 `profile:"bfcl",backend:"openai"` 运行三道固定样本 | 逐题期望、实际和通过状态 |
 
@@ -79,13 +78,16 @@ curl -fsS "$BASE/studio/api/runs/$RID/export"
 | GET `/search?q=…`、GET/POST `/documents`、POST `/reindex` | search 返回原文片段；上传使用 `title,body`；reindex 读取当前提交。长行的多个片段有各自的 `id`，`source` 保留同一原始行号 |
 | GET/POST `/memories` | 写入 `kind,body`，类型为 episodic、semantic、procedural；此入口作用于 workspace |
 | GET/POST `/graphs` | 图使用 `name,nodes,edges`；节点为 `{id,op}`，边为两个节点名的数组。合法算子见 overview.operators |
-| GET `/town`、POST `/town/tick`、POST `/town/speak` | 推进一个时刻传 `{}`；对话传 `resident,message,backend`，居民 ID 见 town.residents |
 | POST `/gaia-grade`、POST `/compare` | 前者传 `truth,predictions` 两段 JSONL 文本，字段分别是 task_id + Final answer / model_answer。后者传 `first,second` 两个同题已完成研究的 ID，会调用真实模型两次 |
 | POST `/mcp-probe`、POST `/agents` | 前者传 `{}` 实测 stdio；后者传 `id,name,url` 登记本地发现目录 |
 
-恢复尝试启动时，事件流追加 `run.resumed`。事件的 `data.kind` 是原任务类型。研究的 `data.replay` 为 `matching_checkpoints`，实际命中的步骤另发 `checkpoint.replay`。训练、旅行和评测的 `data.replay` 为 `from_start`。只被受理或在排队中取消的恢复尝试没有这条开始事件。
+GET `/studio/api/runs` 返回与 overview.runs 一致的前 80 条任务摘要。附加 `?before=<上一页末条任务 ID>` 按创建顺序读取更早的至多 80 条，结果不含游标本身。空数组表示已到底，未知或其他仓库的 ID 返回 404。
 
-新本地研究结果可包含 `excerpts`，以来源 ID 为键，每项的 `text` 是原句，`start` 是其在对应 `sources[].body` 中的 Unicode 码点偏移（从零开始）。缺少该键的旧报告继续使用保存的来源正文。离线回答最近提交问题时，优先保留时间顺序位于末尾的记录，可直接引用提交标题。
+旅行规划和赛博小镇已停用。旧的旅行 A2A、内置发现地址与小镇 HTTP 路由已移除，MCP 只注册 `search_sources`、`commit_history` 和 `trace_target`。创建或恢复旅行任务返回 400，历史任务仍可读取、查看事件和导出。
+
+恢复尝试启动时，事件流追加 `run.resumed`。事件的 `data.kind` 是原任务类型。研究的 `data.replay` 为 `matching_checkpoints`，实际命中的步骤另发 `checkpoint.replay`。训练和评测的 `data.replay` 为 `from_start`。只被受理或在排队中取消的恢复尝试没有这条开始事件。
+
+新本地研究结果可包含 `excerpts`，以来源 ID 为键，每项的 `text` 是原句，`start` 是其在对应 `sources[].body` 中的 Unicode 码点偏移（从零开始）。缺少该键的旧报告继续使用保存的来源正文。最近提交问题在工具回传和写作时优先保留时间顺序位于末尾的记录。研究工具 `changed_documents(count)` 读取固定 HEAD 起 1–12 次第一父链提交，汇总 .md、.rst、.txt、.adoc 路径，过滤隐藏路径及索引排除的敏感文件名。它只读路径，不读取变更正文。浅克隆须先补齐历史，避免把边界提交中的现有文件误判为新增。长清单可展开保存的来源核对。
 
 `GET /studio/api/documents?inventory=1` 在同一次工作区快照中返回 `repo,branch,index,documents`。索引元数据含 `sha,paths,files,chunks`；未带该参数的清单仍为逐切片元数据数组。旧索引在下次访问时重建。
 
@@ -107,7 +109,7 @@ curl -fsS -H 'Content-Type: application/json' -d '{}' "$BASE/studio/api/mcp-prob
   python3 -c 'import json,sys; r=json.load(sys.stdin); print(r["protocol"],r["tools"]); assert "commit_history" in r["tools"] and "strata://workspace" in r["resources"]'
 ```
 
-**A2A。** 客户端从 `GET /.well-known/agent-card.json` 发现默认研究服务。研究、旅行分别使用 `POST /a2a/research`、`POST /a2a/travel`，均为 v0.3 JSON-RPC。请求示例中的 messageId 在本 agent 内用于去重，重复执行会取得原任务；新问题需生成新 messageId。顶层 JSON-RPC id 仅用来对应本次请求。
+**A2A。** 客户端从 `GET /.well-known/agent-card.json` 发现默认研究服务。研究使用 `POST /a2a/research`，采用 v0.3 JSON-RPC。请求示例中的 messageId 在本 agent 内用于去重，重复执行会取得原任务；新问题需生成新 messageId。顶层 JSON-RPC id 仅用来对应本次请求。
 
 ```sh
 curl -fsS -H 'Content-Type: application/json' -d '{
@@ -122,7 +124,7 @@ curl -fsS -H 'Content-Type: application/json' -d '{
 
 任务和消息映射都保存成功后才开始投递。客户端丢失响应后可沿用原 `messageId` 重试。线程池拒绝投递时，原任务记录为 `failed`；服务若在提交后、执行前退出，重启后原任务为 `interrupted`。两种情况均可在 Studio 按原 ID 恢复。
 
-**ANP 发现。** `GET /.well-known/agent-descriptions` 列出内置与登记过的服务；`GET /agents/{id}/ad.json` 返回 JSON-LD 描述。`GET /agents/research/card.json` 和 `/agents/travel/card.json` 返回各自的 A2A 卡片。当前范围是本地描述、登记与发现。
+**ANP 发现。** `GET /.well-known/agent-descriptions` 列出内置与登记过的服务；`GET /agents/{id}/ad.json` 返回 JSON-LD 描述。`GET /agents/research/card.json` 返回研究服务的 A2A 卡片。当前范围是本地描述、登记与发现。
 
 **低代码。** `GET /integrations/openapi.json` 与 `GET /integrations/n8n.json` 返回基于本次 Host 生成的定义。n8n 文件包含手动触发器与 HTTP 请求，导入后按实际本机地址运行。`POST /integrations/research` 接受 `question` 和可选 backend，默认 local，走 ReAct，最多同步等待约 90 秒；调用方读 `status`，若仍在处理则轮询 `result_url`。成功响应带 `id,status,answer,citations`，实现还返回 `error,result_url`。Dify/Coze 可取用 OpenAPI 定义，云平台与容器内的 localhost 指向其自身。[导出实现](../strata/studio/integrations.py)
 

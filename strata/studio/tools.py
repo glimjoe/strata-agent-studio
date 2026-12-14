@@ -13,7 +13,7 @@ from jsonschema import Draft202012Validator
 from .. import engine
 from ..report import report
 from .model import obj
-from .knowledge import chunk, tokens
+from .knowledge import chunk, excluded_path, tokens
 
 
 @dataclass(frozen=True)
@@ -102,13 +102,31 @@ class Registry:
         commits, bounded = self.repo.history(head, 12)
         return [
             chunk(
-                "Git 第一父链",
+                f"Git 第一父链 · {commits[-1]['sha'][:12]} · {commits[-1]['date']}",
                 f"git:{head}",
                 json.dumps(commits, ensure_ascii=False)[:7000]
                 + ("\n仅显示最近 12 次提交" if bounded else ""),
                 "git",
             )
         ]
+
+    def changed_documents(self, args, *, head, **_):
+        count = args["count"]
+        # Git treats a shallow boundary as a root, making unchanged files look new.
+        if self.repo.git("rev-parse", "--is-shallow-repository").strip() == b"true":
+            raise ValueError("请先补齐浅克隆历史，再核对文档变更")
+        raw = self.repo.git(
+            "log", "--first-parent", "--diff-merges=first-parent", "--root", "--no-renames",
+            "--format=", "--name-only", "-z", f"--max-count={count}", head, "--",
+        )
+        paths = sorted({
+            path for path in raw.decode(errors="replace").split("\0")
+            if path.lower().endswith((".md", ".rst", ".txt", ".adoc")) and not excluded_path(path)
+        })
+        title = f"主线最近 {count} 次提交以内 · 变更文档（{len(paths)}）"
+        lines = [p if p.isprintable() else json.dumps(p, ensure_ascii=False) for p in paths]
+        body = "\n".join(lines) or "未发现变更的 Markdown、RST、TXT 或 AsciiDoc 文档。"
+        return [chunk(title, f"git:{head}", body, "git-documents")]
 
     def trace_target(self, args, *, head, repository_id, branch, **_):
         s = engine.start(
@@ -156,6 +174,9 @@ CATALOG = {
                            obj(query=TOOL_TEXT), Registry.search_sources),
     "commit_history": Tool("读取当前固定 Git HEAD 的第一父链提交，核对主线历史。",
                            obj(), Registry.commit_history),
+    "changed_documents": Tool("列出固定 HEAD 起最近 count 次主线提交变更的文档路径（md、rst、txt、adoc）。",
+                              obj(count={"type": "integer", "minimum": 1, "maximum": 12}),
+                              Registry.changed_documents),
     "trace_target": Tool("追踪指定 Git 路径的历史值。使用 path#/JSON指针 或 path::文本。",
                          obj(target=TOOL_TEXT), Registry.trace_target),
     "recall_memory": Tool("按关键词召回该工作区以往的记忆。",

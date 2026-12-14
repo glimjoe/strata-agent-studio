@@ -18,9 +18,9 @@ HTTP 服务只绑定 `127.0.0.1`，校验带实际端口的 Host 以及存在时
 
 Studio HTTP 的任务、事件、SSE 和下载指向入口解析的固定工作区。SSE 的序号属于 `studio_events`，可以续订；浏览器断开订阅不取消后台任务。`/w/<仓库ID>/` 的隔离与无前缀兼容规则继续由[仓库任务空间](2026-11-28-repository-workspaces.md)维护。
 
-MCP 使用 stdio 子进程与官方 SDK。服务显式注册三个研究工具、三个旅行工具、`strata://workspace` 资源和 `research` 提示；研究 Registry 的目录与 MCP 暴露面分别维护，新增一方不会自动注册另一方。HTTP probe 实测初始化、工具/资源/提示列表以及一次 `commit_history`；20 秒截止与清理行为继续由[MCP 截止决定](../bug-fix/2026-11-28-bounded-mcp-probe.md)持有。
+MCP 使用 stdio 子进程与官方 SDK。服务显式注册三个研究工具、`strata://workspace` 资源和 `research` 提示；研究 Registry 的目录与 MCP 暴露面分别维护，新增一方不会自动注册另一方。HTTP probe 实测初始化、工具/资源/提示列表以及一次 `commit_history`；20 秒截止与清理行为继续由[MCP 截止决定](../bug-fix/2026-11-28-bounded-mcp-probe.md)持有。
 
-A2A 是 v0.3 JSON-RPC，提供 `message/send`、`tasks/get` 和 `tasks/cancel`，内置研究和旅行提交 local 任务。卡片明确不支持 A2A streaming 和 push。
+A2A 是 v0.3 JSON-RPC，提供 `message/send`、`tasks/get` 和 `tasks/cancel`，内置研究服务提交 local 任务。卡片明确不支持 A2A streaming 和 push。
 
 幂等键是当前工作区内的 `agent:messageId`，在协议锁内查找。首次创建时，任务和原格式映射在同一工作区事务提交，随后投递执行；重复使用同一键返回原任务，顶层 JSON-RPC id 不负责去重。
 
@@ -42,12 +42,12 @@ A2A 默认 blocking 最多等待约 75 秒，结果转为文本 artifact。ANP �
 ## Implementation evidence
 
 - [HTTP 边界](../../../../strata/server.py)、[Studio 路由](../../../../strata/studio/http.py)：入口、SSE、probe 和任务读取。
-- [MCP 服务](../../../../strata/studio/mcp_server.py)、[客户端](../../../../strata/studio/mcp_client.py)：stdio 注册和会话。
+- [MCP 服务](../../../../strata/studio/mcp_server.py)、[探测客户端](../../../../strata/studio/http.py)：stdio 注册和会话。
 - [A2A/ANP](../../../../strata/studio/protocols.py)、[低代码定义](../../../../strata/studio/integrations.py)：幂等、映射与实际导出范围。
 
 ## Related notes audit
 
-检索活跃笔记的协议、MCP、A2A 和低代码主题。[MCP 截止决定](../bug-fix/2026-11-28-bounded-mcp-probe.md) 与探测部分重叠，互链并保留；[MCP 诊断](../testing/2026-11-28-mcp-probe-diagnostics.md) 记录排查方法，独立保留。[仓库任务空间](2026-11-28-repository-workspaces.md) 负责作用域契约，[旅行基线](../feature/2026-12-01-travel-mcp-planning.md) 负责三个旅行工具的消费者行为。没有需要否决或归档的旧方案。
+检索活跃笔记的协议、MCP、A2A 和低代码主题。[MCP 截止决定](../bug-fix/2026-11-28-bounded-mcp-probe.md) 与探测部分重叠，互链并保留；[MCP 诊断](../testing/2026-11-28-mcp-probe-diagnostics.md) 记录排查方法，独立保留。[仓库任务空间](2026-11-28-repository-workspaces.md) 负责作用域契约，[旅行基线](../feature/2026-12-01-travel-mcp-planning.md) 记录原消费者，当前范围见[移除演示](../simplification/2026-12-14-retire-demos.md)。没有需要否决或归档的旧方案。
 
 ## Alternatives considered
 

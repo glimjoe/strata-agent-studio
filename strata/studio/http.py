@@ -192,12 +192,11 @@ def handle(h, service, path, post, data, *, scope=""):
     if not post and path == "/.well-known/agent-descriptions":
         h.reply(200, protocols.discovery(base, db.objects("agent")))
         return True
-    match = re.fullmatch(r"/agents/(research|travel)/(ad|card)\.json", path)
+    match = re.fullmatch(r"/agents/research/(ad|card)\.json", path)
     if not post and match:
-        agent, kind = match.groups()
         h.reply(
             200,
-            (protocols.description if kind == "ad" else protocols.card)(base, agent),
+            (protocols.description if match[1] == "ad" else protocols.card)(base, "research"),
         )
         return True
     custom = re.fullmatch(r"/agents/([a-z][a-z0-9-]{1,35})/ad.json", path)
@@ -207,9 +206,8 @@ def handle(h, service, path, post, data, *, scope=""):
             raise KeyError()
         h.reply(200, protocols.registered_description(base, custom[1], registered))
         return True
-    match = re.fullmatch(r"/a2a/(research|travel)", path)
-    if post and match:
-        h.reply(200, protocols.rpc(service, match[1], data))
+    if post and path == "/a2a/research":
+        h.reply(200, protocols.rpc(service, "research", data))
         return True
     if not path.startswith("/studio/api/"):
         return False
@@ -244,6 +242,8 @@ def handle(h, service, path, post, data, *, scope=""):
             "default_graph": DEFAULT,
             "operators": KINDS,
         }
+    elif route == "runs" and not post:
+        result = db.list_runs(arg("before", None))
     elif route == "runs" and post:
         rid = service.submit(data)
         h.reply(202, db.run(rid))
@@ -345,14 +345,6 @@ def handle(h, service, path, post, data, *, scope=""):
         if not isinstance(name, str) or not 1 <= len(name) <= 80:
             raise ValueError("请填写图名称")
         result = db.put("graph", name, data)
-    elif route == "town" and not post:
-        result = service.town.read()
-    elif route == "town/tick" and post:
-        result = service.town.tick()
-    elif route == "town/speak" and post:
-        result = service.town.speak(
-            data.get("resident"), data.get("message"), data.get("backend", "local")
-        )
     elif route == "agents" and post:
         result = protocols.register(db, data)
     elif route == "gaia-grade" and post:

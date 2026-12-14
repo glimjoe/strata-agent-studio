@@ -14,7 +14,6 @@ from .model import OpenAI
 from .tools import Registry
 from .modes import MODES
 from .research import Research, Cancelled
-from .town import Town
 from .workflow import DEFAULT, order
 from .workspaces import LocalWorkspace
 
@@ -42,7 +41,6 @@ class Service:
         self.model = model or OpenAI(key_file)
         self.kb = Knowledge(self.db)
         self.tools = Registry(self.db, self.kb, repo)
-        self.town = Town(self.db, self.model)
         self.pool = ThreadPoolExecutor(max_workers=4)
         self.protocol_lock = threading.RLock()
         self.train_lock = TRAINING_LOCK
@@ -78,7 +76,7 @@ class Service:
 
     def submit(self, req, *, a2a_key=None):
         kind = req.get("kind", "research")
-        if kind not in ("research", "travel", "eval", "training"):
+        if kind not in ("research", "eval", "training"):
             raise ValueError("未知任务类型")
         chosen = None
         backend = req.get("backend", "provider" if "connection_id" in req else "openai")
@@ -93,7 +91,7 @@ class Service:
             raise ValueError("模型未配置，可选择本地策略")
         question = req.get(
             "question",
-            {"travel": "制定行程", "training": "策略训练", "eval": "运行评测"}.get(
+            {"training": "策略训练", "eval": "运行评测"}.get(
                 kind, ""
             ),
         )
@@ -106,10 +104,6 @@ class Service:
         safe = {
             k: req[k]
             for k in (
-                "city",
-                "days",
-                "money",
-                "start",
                 "seed",
                 "context_id",
                 "a2a_agent",
@@ -124,7 +118,6 @@ class Service:
             backend=backend,
             budget=budget,
             web=req.get("web") is True,
-            live_data=req.get("live_data") is True,
             scope="workspace",
         )
         if chosen:
@@ -133,6 +126,8 @@ class Service:
             old = self.db.run(safe["parent"])
             if old["status"] != "completed":
                 raise ValueError("父任务尚未完成")
+            safe["parent_question"] = old["request"]["question"]
+            safe["parent_head"] = old["request"].get("head")
             safe["parent_summary"] = (
                 old["result"].get("answer")
                 or json.dumps(old["result"], ensure_ascii=False)
@@ -162,6 +157,8 @@ class Service:
         return self.db.run(rid)
 
     def resume(self, rid):
+        if self.db.run(rid)["kind"] == "travel":
+            raise ValueError("旅行规划已停用，历史行程仅供查阅")
         with self.db.connect() as db:
             changed = db.execute(
                 "UPDATE studio_runs SET status='queued',error=NULL WHERE id=? AND status IN ('failed','interrupted','cancelled')",
@@ -192,10 +189,6 @@ class Service:
                     raise Cancelled()
                 if kind == "research":
                     result = Research(self, rid, req).execute()
-                elif kind == "travel":
-                    from .travel import itinerary
-
-                    result = itinerary(self, req, trace)
                 elif kind == "training":
                     from .training import train
 

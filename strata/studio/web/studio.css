@@ -190,19 +190,16 @@ main {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .card,
-.table,
-.mapcard {
+.table {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 13px;
   min-width: 0;
 }
-.card,
-.mapcard {
+.card {
   padding: 21px;
 }
-.card h2,
-.mapcard h2 {
+.card h2 {
   font-size: 19px;
   letter-spacing: -0.04em;
   margin: 0 0 10px;
@@ -497,14 +494,6 @@ pre {
   font-size: 12px;
   color: var(--muted);
 }
-.scene {
-  width: 100%;
-  height: auto;
-  aspect-ratio: 1.72;
-  border-radius: 8px;
-  background: #dfebda;
-  display: block;
-}
 .metricbar {
   margin: 9px 0;
 }
@@ -690,8 +679,7 @@ details summary {
   main {
     padding: 24px 18px;
   }
-  .card,
-  .mapcard {
+  .card {
     padding: 16px;
   }
 }
@@ -717,8 +705,7 @@ details summary {
   .topo canvas {
     height: 104px;
   }
-  .card,
-  .mapcard {
+  .card {
     padding: 14px;
   }
   .pagehead {

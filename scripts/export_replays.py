@@ -54,34 +54,12 @@ def export(db, args):
             continue
         research.append([role, op, detail])
     trained, history = extract(db, args.training, "training")
-    travel, travel_events = extract(db, args.travel, "travel")
-    if travel["source_mode"] != "live" or travel["city"] != "Chengdu":
-        raise ValueError("请选择成都实时样例")
-    trace = []
-    for role, op, d in travel_events:
-        if op == "mcp.initialize":
-            text = (
-                "stdio · "
-                + d["protocol"]
-                + " · 发现 "
-                + str(len(d["tools"]))
-                + " 个工具"
-            )
-        elif op == "tool.call":
-            text = d["name"] + " · Chengdu"
-        elif op == "tool.result":
-            v = d["result"]
-            if d["name"] == "travel_places":
-                text = "读取 " + str(len(v["places"])) + " 个带坐标的地点"
-            elif d["name"] == "travel_lodging":
-                text = "取得 " + str(len(v.get("options", []))) + " 个住宿候选"
-            else:
-                text = "天气预报来源 " + str(v.get("source", "不可用"))
-        elif op == "itinerary.created":
-            text = str(d["days"]) + " 天 · 已知费用小计 ¥" + str(d["known_estimate"])
-        else:
-            continue
-        trace.append([role, op, text])
+    # New workspaces no longer produce trip runs. Keep the published snapshot intact.
+    snapshots = Path(__file__).resolve().parents[1] / "docs" / "replays.json"
+    trip = next((item for item in json.loads(snapshots.read_text(encoding="utf-8"))
+                 if item["id"] == "trip"), None)
+    if trip is None:
+        raise ValueError("缺少原有成都静态回放，请从版本库恢复 docs/replays.json")
 
     def score(stage):
         return round(trained[stage]["success"] * trained["test_size"])
@@ -142,38 +120,13 @@ def export(db, args):
                 ]
             ],
         },
-        {
-            "id": "trip",
-            "title": "为成都编排一日行程",
-            "kind": "MCP · 多角色",
-            "summary": f"这份成都行程安排了 {len(travel['days'][0]['stops'])} 个地点，并找到了 {len(travel['hotel'].get('options', []))} 个住宿候选。费用只计入有价格的项目。",
-            "question": "景点、天气、住宿研究员如何共用一次 MCP 连接并形成行程？",
-            "events": trace,
-            "outcome": "该次查询安排的地点为 "
-            + " → ".join(x["name"] for x in travel["days"][0]["stops"])
-            + "。当时返回 "
-            + str(len(travel["hotel"].get("options", [])))
-            + " 个住宿候选。费用小计仅覆盖已知项目。",
-            "facts": [
-                ["来源模式", "实时数据快照"],
-                ["住宿候选", str(len(travel["hotel"].get("options", [])))],
-                ["当日直线里程", str(travel["days"][0]["straight_km"]) + " km"],
-            ],
-            "links": [
-                ["景点 · Wikipedia", "https://en.wikipedia.org/wiki/Chengdu"],
-                ["天气 · Open-Meteo", "https://open-meteo.com/"],
-                [
-                    "地图 · © OpenStreetMap contributors",
-                    "https://www.openstreetmap.org/copyright",
-                ],
-            ],
-        },
+        trip,
     ]
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    for name in ("db", "research", "training", "travel", "output"):
+    for name in ("db", "research", "training", "output"):
         p.add_argument("--" + name, required=True)
     args = p.parse_args()
     with sqlite3.connect(Path(args.db).resolve().as_uri() + "?mode=ro", uri=True) as db:

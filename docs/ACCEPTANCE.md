@@ -1,6 +1,6 @@
 # 可复验的交付证据
 
-下表保留原交付环境中的实测结果。各入口的依赖和覆盖边界见 [测试指南](TESTING.md)，本次源码与文档核对结果记录在文末。
+下表保留原交付环境中的实测结果。旅行规划和赛博小镇的交互步骤仅适用于旧版本，当前版本保留[静态回放](https://glimjoe.github.io/strata-agent-studio/)与旧数据。各入口的依赖和覆盖边界见 [测试指南](TESTING.md)，本次源码与文档核对结果记录在文末。
 
 | 项目 | 已观察到的结果 | 复跑位置 |
 | --- | --- | --- |
@@ -93,3 +93,13 @@ wsl -d Ubuntu-24.04 -- python3 /mnt/d/knowledgeBase/strada/.strata/setup/start-s
 真实 CPU 训练经 `SIGTERM`、重启和人工恢复后，从头训练完成，产出的权重可用于预测。受控 `SIGKILL` 后的 local 研究复用了已落盘的 `search_sources` 检查点，并执行了中断前尚未完成的 `commit_history`。两项均保留原任务 ID、输入和固定 HEAD，10 个本轮 SQLite 数据库的完整性检查通过。审核者在独立状态复跑了训练中断。测试范围限于记录的安装和中断路径，未覆盖全新操作系统、浏览器、全量套件及在线模型。见 [恢复记录](qa/round-003-recovery.md)、[必要性审核](qa/round-003-triage.md) 和 [第三轮总报告](qa/round-003.md)。
 
 新的独立验收者检出文档交付提交 `522dbd4d53caeb07861b6b6e13b0972a20aa5793`，实际通过三套依赖检查、本地研究及训练 `SIGKILL` 后的恢复和预测。SDK 初次独立复跑被自动审批拒绝，原记录保留于[第三轮独立验收](qa/round-003-acceptance.md)。后续经源码审计、隔离网络与追踪器负对照，再以新受限命令正常申请审批，七项全部通过、无跳过，原测试未修改，本次没有观察到外发。见[SDK 隔离复验](qa/round-003-sdk-followup.md)。应用、测试、脚本和依赖没有变更。
+
+## 2026-12-14 项目调查第一阶段
+
+基于 `eb9a87a` 的本地改动，关联 [Git 历史展示 #7](https://github.com/glimjoe/strata-agent-studio/issues/7) 和 [工作台 #16](https://github.com/glimjoe/strata-agent-studio/issues/16)。本轮使用临时状态、合成 Git、当前项目已提交历史和本机模拟模型，未访问个人工作区或使用付费模型。
+
+- [研究回归](../tests/test_studio.py)核对最新提交的 SHA、时间和标题进入模型工具回传与写作上下文，文末回答按原始偏移高亮。用合成仓库载入更新后的手册，询问 GAIA 缺失预测及多余 ID 的处理，首条命中手册原句。最近一次提交只添加一份文档时，追问仅返回该路径。
+- [工作台回归](../tests/studio-browser.mjs)从最近提交追问文档变更，新增 81 条任务后翻页重开原报告。已停用的两项演示不再出现在导航中。[协议回归](../tests/test_repository_workspaces.py)验证旧路由不可用、研究接口保留。旧行程模拟数据重启后可读、可导出，未完成行程不能恢复。静态样例不变。
+- Python 57 项通过，无跳过。Git eval 4/4。Chrome 工作台、模型服务、双仓库、静态回放及 Git 调查台通过。独立 A2A SDK 研究调用与一次 MCP 诊断通过。笔记校验通过。
+
+本地追问使用词面匹配和固定版本，无法保证所有指代准确。文档清单范围见[接口手册](INTERFACES.md)。旧数据保留方式见[迁移说明](MIGRATION.md)。本轮未运行真实模型和生产环境升级。

@@ -68,7 +68,6 @@ let home,
   stream = null,
   epoch = 0,
   graph,
-  selectedNPC = "lin",
   preferred = "openai";
 const box = (cls, ...children) => {
   const e = E("div", cls);
@@ -204,6 +203,19 @@ function recentTable(rows, emptyText = "还没有运行记录。提交一个问�
       ),
     );
   return t;
+}
+function recentRuns(token) {
+  let rows = home.runs;
+  const table = recentTable(rows);
+  const more = btn("加载更早的任务", async () => {
+    const older = await api("runs?before=" + rows.at(-1).id);
+    if (epoch !== token) return;
+    if (older.length) table.append(...Array.from(recentTable(older).children));
+    rows = older;
+    if (rows.length < 80) more.replaceWith(P("已显示全部任务。"));
+  });
+  view.append(heading("最近任务", "打开这个项目中保存的任务、结果和原文。"), table);
+  if (rows.length === 80) view.append(more);
 }
 function btnRow(title, sub, fn, tag) {
   const e = btn("", fn, "item");
@@ -755,7 +767,9 @@ async function runView(id, token) {
       modelDetails.textContent = "服务返回的模型 " + (row.result.models?.join("、") || "未提供")
         + (used ? " · 输入 " + used.input + " / 输出 " + used.output + " tokens" : "");
     }
-    if (["failed", "cancelled", "interrupted"].includes(row.status))
+    if (row.kind === "travel")
+      controls.append(P("旅行规划已停用，历史行程仅供查阅。"));
+    else if (["failed", "cancelled", "interrupted"].includes(row.status))
       controls.append(btn("恢复运行", async () => {
         await api("runs/" + id + "/resume", {});
         if (epoch === token) render();
@@ -1050,227 +1064,6 @@ function workflow() {
   );
   redraw();
 }
-function travel() {
-  const city = input("成都"),
-    days = input("2", "number"),
-    money = input("900", "number"),
-    start = input(new Date().toLocaleDateString("en-CA"), "date"),
-    provider = backend();
-  Object.assign(days, { min: 1, max: 5, step: 1, required: true });
-  Object.assign(money, { min: 1, max: 100000, step: 1, required: true });
-  const source = select(
-    { fixture: "离线情景 · 成都 / 杭州", live: "实时地理、天气与住宿" },
-    "fixture",
-  );
-  const form = card(
-    "行程约束",
-    field("目的地", city),
-    box("grid equal", field("出发日期", start), field("天数（1–5）", days)),
-    field("预计总预算（1–100000 元）", money),
-    field("地点来源", source),
-    field("行程说明引擎", provider),
-    box(
-      "actions",
-      btn(
-        "规划行程 →",
-        () => {
-          if (!days.reportValidity() || !money.reportValidity()) return;
-          return submit({
-            kind: "travel",
-            city: city.value,
-            question: city.value + "旅行计划",
-            days: days.valueAsNumber,
-            money: money.valueAsNumber,
-            start: start.value,
-            backend: provider.value,
-            live_data: source.value === "live",
-          });
-        },
-        "primary",
-      ),
-    ),
-  );
-  view.append(
-    heading(
-      "旅行规划",
-      "三位研究员共享一次 MCP 连接，查询地点、天气和住宿，再按距离与预算编排。",
-    ),
-    box(
-      "grid equal",
-      form,
-      card(
-        "规划过程",
-        E("h3", "", "地点与地理坐标"),
-        P("按每日地点上限，从当前坐标选择可负担的近邻候选。"),
-        E("h3", "", "天气与住宿"),
-        P(
-          "实时模式向开放地理、气象与地图服务请求资料，缺失报价会体现在费用说明中。",
-        ),
-        E("h3", "", "来源与估算"),
-        P(
-          "离线情景使用随项目提供的本地样例。结果列出每个地点的来源、坐标与费用依据。",
-        ),
-      ),
-    ),
-    section("最近行程"),
-    recentTable(home.runs.filter((r) => r.kind === "travel").slice(0, 5)),
-  );
-}
-function townMap(c, w) {
-  const ctx = c.getContext("2d"),
-    W = 720,
-    H = 420;
-  c.width = W;
-  c.height = H;
-  ctx.fillStyle = "#e7ecd8";
-  ctx.fillRect(0, 0, W, H);
-  const x = (i) => 62 + i * 92,
-    y = (i) => 48 + i * 63;
-  ctx.strokeStyle = "#fdf8e9";
-  ctx.lineWidth = 18;
-  for (let i = 0; i < 7; i++) {
-    ctx.beginPath();
-    ctx.moveTo(x(i), 5);
-    ctx.lineTo(x(i), H);
-    ctx.stroke();
-  }
-  for (let i = 0; i < 6; i++) {
-    ctx.beginPath();
-    ctx.moveTo(0, y(i));
-    ctx.lineTo(W, y(i));
-    ctx.stroke();
-  }
-  ctx.font = "15px sans-serif";
-  ctx.textAlign = "center";
-  for (const [s, a, b] of [
-    ["档案馆", 1, 1],
-    ["温室", 5, 2],
-    ["码头", 3, 4],
-    ["集市", 4, 1],
-    ["钟楼", 2, 3],
-  ]) {
-    ctx.fillStyle = "#b5cbb2";
-    ctx.fillRect(x(a) - 29, y(b) - 21, 58, 35);
-    ctx.fillStyle = "#40584e";
-    ctx.fillText(s, x(a), y(b) + 35);
-  }
-  for (const [i, [id, npc]] of Object.entries(w.residents).entries()) {
-    const xx = x(npc.x) + (i - 1) * 10,
-      yy = y(npc.y) - 7;
-    ctx.beginPath();
-    ctx.arc(xx, yy, 13, 0, 7);
-    ctx.fillStyle = ["#57538b", "#c2774c", "#497869"][i];
-    ctx.fill();
-    ctx.fillStyle = "white";
-    ctx.font = "600 13px sans-serif";
-    ctx.fillText(npc.name[0], xx, yy + 5);
-    if (id === selectedNPC) {
-      ctx.strokeStyle = "#263d32";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(xx, yy, 17, 0, 7);
-      ctx.stroke();
-    }
-  }
-}
-async function town(token) {
-  const w = await api("town");
-  if (epoch !== token) return;
-  const c = E("canvas", "scene");
-  c.setAttribute("aria-label", "小镇地图与居民位置");
-  const chooser = select(
-      Object.fromEntries(
-        Object.entries(w.residents).map(([k, v]) => [
-          k,
-          v.name + " · " + v.role,
-        ]),
-      ),
-      selectedNPC,
-    ),
-    msg = area(),
-    provider = backend();
-  msg.placeholder = "与居民聊聊，下一次见面时可以问起这段记忆。";
-  chooser.onchange = () => {
-    selectedNPC = chooser.value;
-    render();
-  };
-  const resident = w.residents[selectedNPC],
-    log = box(
-      "table",
-      ...w.log
-        .slice(-10)
-        .reverse()
-        .map((l) =>
-          btnRow(
-            truncate(l.text, 80),
-            "时刻 " + l.tick + " · " + l.action,
-            () => dialog("小镇事件", jsonBox(l)),
-          ),
-        ),
-    );
-  const next = btn(
-    "推进一个时刻",
-    async () => {
-      await api("town/tick", {});
-      render();
-    },
-    "primary",
-  );
-  next.id = "tickTown";
-  view.append(
-    heading(
-      "赛博小镇",
-      "观察居民的行动、相遇与跨会话记忆。",
-      badge("时刻 " + w.tick),
-    ),
-    box(
-      "grid two",
-      box("mapcard", box("toolbar", E("h2", "", "小镇地图"), next), c),
-      card(
-        "居民对话",
-        field("角色", chooser),
-        P(
-          resident.place +
-            " · 好感度 " +
-            resident.affinity +
-            " · 交谈 " +
-            resident.visits +
-            " 次",
-        ),
-        field("对话模式", provider),
-        field("消息", msg),
-        btn(
-          "发送",
-          async () => {
-            const value = await api("town/speak", {
-              resident: selectedNPC,
-              message: msg.value,
-              backend: provider.value,
-            });
-            await render();
-            dialog(
-              resident.name,
-              E("p", "result", value.text),
-              P(
-                "好感度 " +
-                  value.affinity +
-                  " · 召回 " +
-                  value.recalled.length +
-                  " 条记忆",
-              ),
-            );
-          },
-          "primary",
-        ),
-      ),
-    ),
-    section("最近的小镇事件"),
-    w.log.length
-      ? log
-      : E("p", "notice", "推进时间或发送一条消息，观察世界发生的变化。"),
-  );
-  townMap(c, w);
-}
 function labs() {
   const provider = backend(),
     seed = input("17", "number");
@@ -1548,11 +1341,9 @@ async function render() {
     else if (page === "repositories") await repositories(token);
     else if (page === "knowledge") await knowledge(token);
     else if (page === "workflow") workflow();
-    else if (page === "travel") travel();
-    else if (page === "town") await town(token);
     else if (page === "labs") labs();
     else if (page === "protocol") protocol();
-    else if (page === "recent") view.append(heading("最近任务", "打开这个项目中保存的任务、结果和原文。"), recentTable(home.runs));
+    else if (page === "recent") recentRuns(token);
     else research(page === "research" ? id : undefined);
   } catch (err) {
     if (epoch === token) fail(err);

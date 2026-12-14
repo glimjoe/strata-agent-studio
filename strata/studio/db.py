@@ -105,10 +105,18 @@ class Database(Store):
             "result": json.loads(row["result"]) if row["result"] else None,
         }
 
-    def list_runs(self):
+    def list_runs(self, before=None):
         with self.connect() as db:
+            cursor = ""
+            args = ()
+            if before is not None:
+                row = db.execute("SELECT rowid FROM studio_runs WHERE id=?", (before,)).fetchone()
+                if not row:
+                    raise KeyError("任务不存在")
+                cursor, args = "WHERE rowid < ?", (row[0],)
             rows = db.execute(
-                "SELECT id,created,status,kind,request FROM studio_runs ORDER BY rowid DESC LIMIT 80"
+                f"SELECT id,created,status,kind,request FROM studio_runs {cursor} ORDER BY rowid DESC LIMIT 80",
+                args,
             ).fetchall()
         return [dict(r) | {"request": json.loads(r["request"])} for r in rows]
 

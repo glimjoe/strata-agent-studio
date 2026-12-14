@@ -65,6 +65,12 @@ def tokens(text):
     return result
 
 
+def excluded_path(path):
+    return any(part.startswith(".") for part in PurePosixPath(path).parts) or bool(
+        re.search(r"secret|credential|password|key\.property", path, re.I)
+    )
+
+
 def chunk(title, source, body, origin, *, offset=0):
     key = source + "\0" + body
     if offset:
@@ -187,8 +193,7 @@ class Knowledge:
                     ".yml",
                     ".yaml",
                 )
-                or any(part.startswith(".") for part in p.parts)
-                or re.search(r"secret|credential|password|key\.property", path, re.I)
+                or excluded_path(path)
             ):
                 continue
             entry = repo.entry(sha, path)
@@ -319,6 +324,26 @@ class Knowledge:
         ]
 
 
+def evidence_start(question, doc, limit, latest_git=False):
+    """Locate a verbatim window without changing the stored source."""
+    body = doc["body"]
+    if len(body) <= limit or not limit:
+        return 0
+    if doc.get("origin") == "git-documents":
+        return 0
+    if doc.get("origin") == "git":
+        return len(body) - limit if latest_git and doc["source"].startswith("git:") else 0
+    terms = set(tokens(question))
+    best = start = 0
+    for match in re.finditer(r"[^。！？!?\n]{1,200}", body):
+        score = len(terms.intersection(tokens(match[0])))
+        if score > best:
+            best = score
+            center = (match.start() + match.end()) // 2
+            start = min(len(body) - limit, max(0, center - limit // 2))
+    return start
+
+
 def context_pack(question, docs, memories, budget=9000, *, latest_git=False):
     """Measure serialized characters and retain only actually supplied source IDs."""
     selected = []
@@ -328,8 +353,7 @@ def context_pack(question, docs, memories, budget=9000, *, latest_git=False):
     for doc in docs:
         row = {k: doc[k] for k in ("id", "title", "source", "body")}
         limit = min(1500, max(0, evidence_budget - size - 200))
-        # History is chronological. Keep the most recent records for local timeline questions.
-        start = max(0, len(row["body"]) - limit) if latest_git and doc.get("origin") == "git" else 0
+        start = evidence_start(question, doc, limit, latest_git)
         if start:
             row["body_start"] = start
         row["body"] = row["body"][start:start + limit]
@@ -341,6 +365,12 @@ def context_pack(question, docs, memories, budget=9000, *, latest_git=False):
     for m in memories:
         row = {"id": m["id"], "kind": m["kind"], "body": m["body"][:500]}
         cost = len(json.dumps(row, ensure_ascii=False))
+        if m["kind"] == "previous_answer":
+            while size + cost > budget and row["body"]:
+                row["body"] = row["body"][:len(row["body"]) // 2]
+                cost = len(json.dumps(row, ensure_ascii=False))
+            if not row["body"]:
+                continue
         if size + cost <= budget:
             memory.append(row)
             size += cost

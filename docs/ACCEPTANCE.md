@@ -103,3 +103,9 @@ wsl -d Ubuntu-24.04 -- python3 /mnt/d/knowledgeBase/strada/.strata/setup/start-s
 - Python 57 项通过，无跳过。Git eval 4/4。Chrome 工作台、模型服务、双仓库、静态回放及 Git 调查台通过。独立 A2A SDK 研究调用与一次 MCP 诊断通过。笔记校验通过。
 
 本地追问使用词面匹配和固定版本，无法保证所有指代准确。文档清单范围见[接口手册](INTERFACES.md)。旧数据保留方式见[迁移说明](MIGRATION.md)。本轮未运行真实模型和生产环境升级。
+
+## 2026-12-14 项目调查第二阶段
+
+在第一阶段 `a8b6cfd` 基础上加入[版本影响分析](GIT_AGENT.md#版本影响分析)。使用本仓库 `5c31af4 → a8b6cfd` 核对，43 个路径与 `git diff --name-status --no-renames` 逐一相符，新增 2、修改 38、删除 3，每项都关联到目标提交。另用临时合成仓库检查合并、分叉、回滚、旧调用、配置、SQL、敏感路径过滤和分析上限。
+
+Python 61 项通过，无跳过，Git eval 4/4。Chrome 的独立 Git、托管双仓库及 Studio 三组回归通过，覆盖从目标仓库进入、按目录筛选、两端原文、导出和 390px 宽度。决策笔记校验通过。回归建议及同名调用属于静态推断，本轮没有执行被分析项目的业务测试或外部模型推理。

@@ -62,6 +62,15 @@ export async function repositoryBrowser({send, evaluate, waitPage, click, errors
   const exportLink = await evaluate("document.querySelector('a[download]').getAttribute('href')");
   assert.equal(exportLink, alpha + "/api/runs/" + oldRun + "/export");
   assert.equal(await evaluate("document.querySelector('#gitWorkbench').getAttribute('href')"), alpha.replace(/\/studio$/, "/git"));
+  await click("#moreNav summary");
+  await click("#impactWorkbench");
+  await waitPage("location.pathname === " + literal(alpha.replace(/\/studio$/, "/git")) +
+    " && document.querySelector('#impact')?.open && !!document.querySelector('#impactBase').value");
+  await click("#impactForm button");
+  await waitPage("document.querySelector('.impact-file')?.textContent.includes('config.json')");
+  await click("#impact .close");
+  await click(".brand");
+  await waitPage("location.pathname === " + literal(alpha) + " && !!document.querySelector('#startResearch')");
   await navigateCatalog();
   const heldRun = await evaluate("fetch(" + literal(alpha + "/api/runs") + ",{method:'POST'," +
     "headers:{'Content-Type':'application/json'},body:JSON.stringify({question:'Held browser Git lookup',backend:'local'})})" +

@@ -59,6 +59,7 @@
       if (data.truncated) result.append(node("p", "hint", "仅展示差异的前 16 KiB，可展开两端文件继续核对。"));
       const trace = button("outline", "调查当前分支的变更历史", () => {
         $("compare").close();
+        $("impact").close();
         compose();
         $("prompt").value = data.path + (data.pointer || "") + " 在哪些提交中发生过变化？";
         $("spec").value = data.pointer ? data.path + "#" + data.pointer : data.path + "::";

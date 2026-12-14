@@ -54,7 +54,7 @@ python3 scripts/framework_envs.py all
 | 工作流 | 添加算子、连接依赖、保存和载入图、JSON 导入导出、拓扑和输入类型检查、沿边传递证据 |
 | 训练与评测 | PyTorch 自回归小模型、监督微调、组内归一化奖励、裁剪策略更新和 KL 约束；Strata 评测、BFCL 样本、GAIA 格式本地评分、双向盲评 |
 | 协议中心 | 官方 MCP 客户端与服务端；A2A v0.3 JSON-RPC 任务与产物；ANP 本地服务登记和 JSON-LD 发现；n8n 工作流及 OpenAPI 工具定义 |
-| Git 调查台 | 第一父链、断点续跑、回滚检测、逐提交证据复核，[独立调查指南](docs/GIT_AGENT.md) |
+| Git 调查台 | 版本影响分析、两端原文对比、第一父链回滚检测、断点续跑与证据复核，[独立调查指南](docs/GIT_AGENT.md) |
 
 ## 架构
 

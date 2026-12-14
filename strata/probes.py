@@ -5,8 +5,15 @@ import json
 import math
 import re
 from decimal import Decimal
+from pathlib import PurePosixPath
 
 MAX_BLOB = 131072
+
+
+def excluded_path(path):
+    return any(part.startswith(".") for part in PurePosixPath(path).parts) or bool(
+        re.search(r"secret|credential|password|key\.property", path, re.I)
+    )
 
 
 def validate_path(path):

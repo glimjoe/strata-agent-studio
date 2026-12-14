@@ -13,7 +13,7 @@ unittest 成功应以最终 `OK` 及跳过数量为准；`eval` 应显示四个�
 
 | 文件 | 实际覆盖 |
 | --- | --- |
-| [test_agent.py](../tests/test_agent.py) | 固定 HEAD、回滚、第一父链、缺失与未知值、部分窗口、并发检查点；另有独立的目标解析、类型和 Ollama 响应校验 |
+| [test_agent.py](../tests/test_agent.py) | 固定 HEAD、分叉发布、回滚、版本影响与调用线索、截断、第一父链、缺失与未知值、部分窗口、并发检查点；另有独立的目标解析、类型和 Ollama 响应校验 |
 | [test_cli.py](../tests/test_cli.py) | 非演示仓库上的跨进程 ask → resume → report → verify |
 | [test_studio.py](../tests/test_studio.py) | 本地六种模式、临时注册模式与整数工具、工作流校验、长连接 MCP 读回替换资料、文末证据与提交追问、历史翻页、旧数据兼容、研究恢复、终态事件可见时取消、A2A 映射写失败回滚及并发和重启重试 |
 | [test_research_extras.py](../tests/test_research_extras.py) | GAIA 格式对齐与边界、低代码导出、ANP 登记发现、四个真实研究框架 |
@@ -47,8 +47,8 @@ node tests/browser.mjs --replay
 | 入口 | 启动方式与覆盖 |
 | --- | --- |
 | `--studio` | 启动临时 Studio；提问、按编号展开保存的原文、导出、刷新后追问、历史重开、任务 SSE、工作流、资料导入、历史翻页、评测、CPU 训练与权重预测、协议页和移动宽度 |
-| `--repositories` | 启动合成 Git smart HTTP 与 Studio；添加两个认证仓库、分支拉取、单选切换、在途 SSE 隔离、导出与 Git 链接、返回历史及 390px 宽度 |
-| 无参数 | 启动合成 Git 演示；证据选择、导出、暂停／单步／继续、歧义确认、历史、移动宽度及 JS 异常 |
+| `--repositories` | 启动合成 Git smart HTTP 与 Studio；添加两个认证仓库、分支拉取、单选切换、在途 SSE 隔离、导出与仓库内版本分析跳转、返回历史及 390px 宽度 |
+| 无参数 | 启动合成 Git 演示；证据选择、版本影响筛选与原文核对、两类报告导出、暂停／单步／继续、歧义确认、历史、移动宽度及 JS 异常 |
 | `--replay` | 用 `python3 -m http.server` 提供 `docs/`；核对三份记录的摘要、出处和完整结果，展开过程后逐步播放，并检查移动宽度 |
 | `--replay URL` | 对指定的已部署静态页面运行同一套回放检查 |
 

@@ -21,3 +21,23 @@ dialog{border:1px solid #bac5b5;border-radius:12px;background:var(--card);paddin
   .compare-grid { grid-template-columns: minmax(0, 1fr); }
   .heading:has(.work-actions) { align-items: flex-start; flex-direction: column; }
 }
+
+#impact { width: min(1000px, 95vw); overflow-wrap: anywhere; }
+#impactResult .section-head { flex-wrap: wrap; margin: 16px 0 8px; border-top: 1px solid var(--rule); padding-top: 16px; }
+#impactResult code, .impact-file pre { font: 12px/1.65 var(--mono); white-space: pre-wrap; }
+.impact-file { padding: 12px 0; border-bottom: 1px solid var(--rule); }
+.impact-file summary { cursor: pointer; font-size: 14px; }
+.impact-file .chip { margin-right: 8px; }
+.impact-file small { margin-left: 8px; color: var(--muted); }
+.impact-file .compare-grid { margin-top: 14px; align-items: start; font-size: 13px; }
+.impact-file .compare-side { border-left: 3px solid var(--amber); }
+.impact-file button { max-width: 100%; overflow-wrap: anywhere; margin: 6px 6px 0 0; }
+.impact-file p { margin: 8px 0 0; }
+.impact-coverage { background: var(--paper); padding: 10px 12px; font-size: 13px; border-radius: 6px; }
+.impact-filters { margin: 18px 0 6px; }
+.impact-filters select { min-width: 0; }
+.impact-limit { color: #864712; font-size: 13px; }
+@media (max-width: 650px) {
+  #impact { padding: 16px; }
+  .work-actions button { padding: 8px; font-size: 12px; }
+}

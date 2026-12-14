@@ -8,13 +8,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import engine
+from . import engine, impact
 from .compare import compare
 from .demo import QUESTIONS
 from .report import markdown, present
 
 STATIC = Path(__file__).with_name("static")
 ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
+          "/impact.js": ("impact.js", "text/javascript"),
           "/compare.js": ("compare.js", "text/javascript"),
           "/style.css": ("style.css", "text/css")}
 
@@ -99,6 +100,10 @@ def serve(store, repo, *, port, model, demo, launch=False, studio=None, workspac
                     else:
                         commits, _ = git_repo.history(git_repo.head(), 64)
                     return self.reply(200, list(reversed(commits)))
+                if not mutating and path == "/api/impact/refs":
+                    return self.reply(200, impact.refs(git_repo))
+                if mutating and path == "/api/impact":
+                    return self.reply(200, impact.analyze(git_repo, data.get("base"), data.get("head")))
                 if mutating and path == "/api/compare":
                     return self.reply(200, compare(git_repo, data.get("base"), data.get("head"),
                                                    data.get("path"), data.get("pointer", "")))

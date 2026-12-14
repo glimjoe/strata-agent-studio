@@ -8,6 +8,7 @@ import threading
 from collections import Counter
 from pathlib import PurePosixPath
 
+from ..probes import excluded_path
 from .db import stamp
 
 try:
@@ -63,12 +64,6 @@ def tokens(text):
             result.append(word)
             result.extend(p for p in word.split("_") if "_" in word and len(p) > 1)
     return result
-
-
-def excluded_path(path):
-    return any(part.startswith(".") for part in PurePosixPath(path).parts) or bool(
-        re.search(r"secret|credential|password|key\.property", path, re.I)
-    )
 
 
 def chunk(title, source, body, origin, *, offset=0):

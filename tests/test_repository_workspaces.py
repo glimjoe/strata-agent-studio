@@ -233,6 +233,13 @@ time.sleep(30)
                   "path": "config.json", "pointer": "/value"}
         compared = self.request(port, wa + "/api/compare", target)
         self.assertEqual((compared["base"]["display"], compared["head"]["display"]), ("1", "2"))
+        refs = self.request(port, wa + "/api/impact/refs")
+        self.assertIn({"name": "refs/remotes/origin/main", "sha": target["head"]}, refs)
+        self.assertFalse(any("strata/pins" in ref["name"] for ref in refs))
+        report = self.request(port, wa + "/api/impact", target)
+        self.assertEqual(report["files"][0]["path"], "config.json")
+        self.assertEqual(report["files"][0]["commits"][0]["sha"], target["head"])
+        self.request(port, wb + "/api/impact", target, status=400)
         unknown = self.request(port, wb + "/api/compare", target, status=400)
         self.assertIn("版本 A", unknown["error"])
 

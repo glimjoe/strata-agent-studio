@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from strata import engine
+from strata import engine, impact
 from strata.demo import QUESTIONS, demo_repo
 from strata.planner import model_suggestion, resolve
 from strata.probes import display, identity, inspect_blob, target_spec
@@ -76,6 +76,83 @@ class AgentTest(unittest.TestCase):
         large_diff = compare(self.repo, a, self.repo.head(), "added.txt")
         self.assertTrue(large_diff["truncated"])
         self.assertLessEqual(len(large_diff["diff"]), 16384)
+
+    def test_release_impact_from_committed_evidence(self):
+        self.commit("order.py", '@app.get("/order")\ndef lookup(code):\n    return code\n')
+        self.commit("client.py", "def show():\n    return lookup(3)\n")
+        base = self.repo.head()
+        self.git("tag", "-a", "v1", "-m", "old release")
+        self.git("branch", "release/old")
+        self.commit("order.py", '@app.get("/orders")\ndef lookup(code, page):\n    return code\n')
+        changed = self.repo.head()
+        self.git("rm", "-q", "NOTES.md")
+        self.commit("upgrade.sql", "ALTER TABLE orders ADD state INT;\n")
+        self.git("commit", "--allow-empty", "-qm", "no paths")
+        head = self.repo.head()
+        refs = {ref["name"]:ref["sha"] for ref in impact.refs(self.repo)}
+        self.assertEqual(refs["refs/tags/v1"], base)
+        self.assertEqual(refs["refs/heads/release/old"], base)
+        (self.repo.path / "client.py").write_text("dirty")
+        result = impact.analyze(self.repo, base[:12], head)
+        self.assertEqual(result["counts"], {"D":1, "M":1, "A":1})
+        files = {f["path"]:f for f in result["files"]}
+        order = files["order.py"]
+        self.assertEqual(order["kind"], "接口与参数")
+        self.assertEqual(order["commits"][0]["sha"], changed)
+        self.assertEqual(order["lines"][-1], {"side":"B", "line":2, "text":"def lookup(code, page):"})
+        self.assertEqual(order["callers"], [{"path":"client.py", "line":2, "symbol":"lookup", "text":"return lookup(3)"}])
+        self.assertIn("旧请求", order["advice"])
+        self.assertIn("/orders", order["advice"])
+        self.assertIn("orders", files["upgrade.sql"]["advice"])
+        self.assertEqual(files["upgrade.sql"]["kind"], "数据库脚本")
+        self.assertEqual(files["NOTES.md"]["lines"][0]["side"], "A")
+        with self.assertRaisesRegex(ValueError, "版本 A"):
+            impact.analyze(self.repo, "HEAD~1", head)
+
+    def test_release_impact_divergence_and_revert(self):
+        common = self.repo.head()
+        self.commit("flags.yml", "active: trial\n")
+        self.git("rm", "flags.yml")
+        self.git("commit", "-qm", "revert")
+        self.assertEqual(impact.analyze(self.repo, common, self.repo.head())["files"], [])
+        self.commit("flags.yml", "active: false\n")
+        base = self.repo.head()
+        self.git("switch", "-q", "-c", "release/next", common)
+        self.commit("flags.yml", "active: true\n")
+        head = self.repo.head()
+        file = impact.analyze(self.repo, base, head)["files"][0]
+        self.assertEqual((file["kind"], file["status"]), ("配置", "M"))
+        self.assertEqual([(c["side"], c["sha"]) for c in file["commits"]][:2], [("B", head), ("A", base)])
+        self.assertEqual([l["text"] for l in file["lines"]], ["active: false", "active: true"])
+        self.assertIn("active", file["advice"])
+
+    def test_release_impact_excluded_content(self):
+        base = self.repo.head()
+        self.commit(".env", "FOO=QA_HIDDEN")
+        self.commit("secrets.py", "value = lookup('QA_EXCLUDED')")
+        self.commit("order.py", "def lookup(code): return code")
+        result = impact.analyze(self.repo, base, self.repo.head())
+        self.assertEqual(result["counts"], {"A":3})
+        self.assertNotIn("QA_HIDDEN", json.dumps(result))
+        self.assertNotIn("QA_EXCLUDED", json.dumps(result))
+        self.assertTrue(next(f for f in result["files"] if f["path"] == ".env")["limits"])
+
+    def test_release_impact_limits_and_binary(self):
+        base = self.repo.head()
+        (self.repo.path / "binary.bin").write_bytes(b"QA\0fixture")
+        (self.repo.path / "link").symlink_to("binary.bin")
+        self.commit("a.sql", "SELECT 1;\n" * 5000)
+        result = impact.analyze(self.repo, base, self.repo.head())
+        for item in result["files"]:
+            self.assertTrue(item["limits"])
+            if item["path"] != "a.sql":
+                self.assertNotIn("advice", item)
+        with patch.object(impact, "FILE_LIMIT", 2), patch.object(impact, "DETAIL_LIMIT", 1):
+            limited = impact.analyze(self.repo, base, self.repo.head())
+        self.assertEqual(limited["counts"], {"A": 3})
+        self.assertEqual(len(limited["files"]), 2)
+        self.assertTrue(limited["warnings"])
+        self.assertIn("上限", limited["files"][1]["limits"][0])
 
     def test_reverts_and_red_herring(self):
         s = self.finish(self.start())

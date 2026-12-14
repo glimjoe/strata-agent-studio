@@ -44,6 +44,7 @@ sequenceDiagram
 | 改什么 | 先读哪里 | 耦合与复验点 |
 | --- | --- | --- |
 | 仓库目录、分支拉取与空间选择 | [工作区管理](../strata/studio/workspaces.py)、[Git 子进程](../strata/studio/git_process.py)、[仓库凭据](../strata/studio/repository_credentials.py) | 目录发布记录、固定对象库、分代工作树、Service 租约和显式请求作用域；核对中断、跨仓库 ID、PAT 脱敏与旧 CLI |
+| 版本影响分析 | [两端解析](../strata/compare.py)、[变更提取与规则](../strata/impact.py)、[报告界面](../strata/static/impact.js) | 在当前仓库固定两个提交，计算树差异，按路径关联独有提交，分别显示行证据与本地推断。复用原文对比，不创建任务、不调用模型 |
 | Git 证据、回滚检测 | [旧引擎](../strata/engine.py)、[Git 对象读取](../strata/repository.py)、[观察规则](../strata/probes.py)、[报告](../strata/report.py) | `trace_target` 和独立 CLI 都使用这套引擎。核对第一父链、来源 SHA、文件缺失与数据类型；详见 [Git 调查指南](GIT_AGENT.md)与[证据基线](../.agents/notes/implemented/architecture/2026-12-01-git-evidence-engine.md) |
 | 检索/记忆 | [knowledge.py](../strata/studio/knowledge.py)、[tools.py](../strata/studio/tools.py)、[research.py](../strata/studio/research.py) | Git 资料按提交分区；用户同标题资料重新导入会替换旧切片。BM25 和语料 SVD 结果按倒数排名融合；上下文预算同时留给证据与记忆。长资料按问题匹配位置取窗口，提交历史按需优先保留最新记录。[资料与记忆基线](../.agents/notes/implemented/architecture/2026-12-01-knowledge-and-memory.md) |
 | 研究模式、图编排 | [模式表](../strata/studio/modes.py)、[共享研究步骤](../strata/studio/research.py)、[图校验](../strata/studio/workflow.py) | 模式表提供名称、执行函数和菜单可用条件。工作流校验节点、重复边、环、输入类型和唯一输出，再由研究器沿边传递结果。[研究执行基线](../.agents/notes/implemented/architecture/2026-12-01-studio-research-runtime.md) |

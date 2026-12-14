@@ -122,6 +122,29 @@ try {
   assert.match(await readFile(join(downloads,filename),"utf8"),/\[E5\] → \[E6\]/);
   console.log("PASS seeded evidence, snapshot selection and exported report");
 
+  await click("#openImpact");
+  await waitPage("document.querySelector('#impactChoices')?.options.length === 10");
+  await evaluate("document.querySelector('#impactBase').value=document.querySelector('#impactChoices').lastChild.value;" +
+    "document.querySelector('#impactHead').value='分支 · main'");
+  await click("#impactForm button");
+  await waitPage("document.querySelectorAll('.impact-file').length === 3");
+  assert.match(await evaluate("document.querySelector('.impact-file pre').textContent"), /A L3 .*cold_ttl_seconds.*60/);
+  await click("#impactResult .section-head button");
+  const report = await until(async()=>(await readdir(downloads)).find(p=>p.startsWith("impact-") && p.endsWith(".md")), "impact report");
+  assert.match(await readFile(join(downloads, report), "utf8"), /config\/cache.json[\s\S]*B L3 .*cold_ttl_seconds.*5[\s\S]*缺省配置/);
+  await click(".impact-file button");
+  await waitPage("document.querySelector('#compareMessage').textContent === '两端不同'");
+  assert.equal(await evaluate("document.querySelector('#comparePath').value"), "config/cache.json");
+  await click("#compare .close");
+  await evaluate("document.querySelector('#impactResult select').value='src';" +
+    "document.querySelector('#impactResult select').dispatchEvent(new Event('change'))");
+  assert.equal(await evaluate("document.querySelectorAll('.impact-file').length"), 1);
+  assert.match(await evaluate("document.querySelector('.impact-file').textContent"), /serve_stale/);
+  await evaluate("document.querySelector('#impactHead').dispatchEvent(new Event('input',{bubbles:true}))");
+  assert.equal(await evaluate("document.querySelector('#impactResult').textContent"), "");
+  await click("#impact .close");
+  console.log("PASS version impact, pinned snapshots, module filter and Markdown");
+
   await click("#newRun");
   await click("#samples button:nth-child(2)");
   await click("#form button[type=submit]");
@@ -154,6 +177,12 @@ try {
   await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});
   await waitPage("document.documentElement.clientWidth===390");
   assert.equal(await evaluate("document.documentElement.scrollWidth"),390);
+  await click("#openImpact");
+  await waitPage("document.querySelector('#impactChoices')?.options.length === 10");
+  await click("#impactForm button");
+  await waitPage("!!document.querySelector('.impact-file')");
+  assert.ok(await evaluate("document.querySelector('#impact').scrollWidth <= document.querySelector('#impact').clientWidth"));
+  await click("#impact .close");
   await click("#openCompare");
   await waitPage("document.querySelector('#commitChoices')?.options.length === 9");
   await evaluate(`(() => {

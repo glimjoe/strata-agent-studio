@@ -63,6 +63,7 @@ const $ = (id) => document.getElementById(id),
 const scope = location.pathname.match(/^(\/w\/[0-9a-f]{32})\//)?.[1] || "";
 const catalog = "/studio/api/repositories";
 $("gitWorkbench").href = scope + "/git";
+$("impactWorkbench").href = scope + "/git#impact";
 if (scope) $("studioHome").href = scope + "/studio";
 let home,
   stream = null,
